@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Ms Phụng · Sổ liên lạc</title>
+  <meta name="description" content="Ứng dụng Sổ liên lạc điện tử giúp phụ huynh theo dõi điểm số, nhận xét, nhiệm vụ tuần và hình ảnh của con." />
+  <meta name="theme-color" content="#ec4899" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Sổ liên lạc" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: 'Quicksand', sans-serif;
+      background: linear-gradient(160deg, #fff1f5, #ffe4ee);
+      color: #3b1d2e;
+      overflow: hidden;
+    }
+    .shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    .install-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: #fdf2f8;
+      border-bottom: 1px solid #fbcfe8;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .install-bar.show { display: flex; }
+    .install-btn {
+      border: none;
+      border-radius: 999px;
+      padding: 7px 14px;
+      background: #db2777;
+      color: #fff;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .offline-note {
+      display: none;
+      background: #fef3c7;
+      color: #92400e;
+      text-align: center;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .offline-note.show { display: block; }
+    iframe {
+      flex: 1;
+      width: 100%;
+      border: 0;
+      background: #fff1f5;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div id="installBar" class="install-bar">
+      <span>🌸 Cài Sổ liên lạc lên màn hình chính</span>
+      <button id="btnInstall" class="install-btn" type="button">Cài đặt</button>
+    </div>
+    <div id="offlineNote" class="offline-note">
+      Đang mất kết nối mạng. Vui lòng bật Wi-Fi hoặc 4G để tải dữ liệu mới nhất từ Google Sheets.
+    </div>
+    <!-- THAY URL DƯỚI ĐÂY BẰNG URL WEB APP APPS SCRIPT CỦA CÔ (kết thúc bằng /exec) -->
+    <iframe
+      id="gasFrame"
+      title="Ms Phụng · Sổ liên lạc"
+      src="https://script.google.com/macros/s/THAY_MA_TRIEN_KHAI_CUA_CO_VAO_DAY/exec"
+      allow="camera; clipboard-write"
+    ></iframe>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('./sw.js').catch(function() {});
+      });
+    }
+
+    var deferredPrompt = null;
+    var installBar = document.getElementById('installBar');
+    var btnInstall = document.getElementById('btnInstall');
+
+    window.addEventListener('beforeinstallprompt', function(e) {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBar.classList.add('show');
+    });
+
+    btnInstall.addEventListener('click', function() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.finally(function() {
+        deferredPrompt = null;
+        installBar.classList.remove('show');
+      });
+    });
+
+    function syncOnline() {
+      document.getElementById('offlineNote').classList.toggle('show', !navigator.onLine);
+    }
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    syncOnline();
+  </script>
+</body>
+</html>

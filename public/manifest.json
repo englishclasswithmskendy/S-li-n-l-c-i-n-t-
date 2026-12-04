@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Ms Phụng · Sổ liên lạc",
+  "short_name": "Sổ liên lạc",
+  "description": "Sổ liên lạc điện tử thân thiện giúp phụ huynh theo dõi điểm số, nhận xét, nhiệm vụ tuần và hình ảnh của con.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#ec4899",
+  "background_color": "#fff1f5",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

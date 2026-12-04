@@ -1,0 +1,1996 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title><?= APP_TITLE ?></title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg-start: #fff1f5;
+      --bg-mid: #ffe4ee;
+      --bg-end: #fff8fb;
+      --card: #ffffff;
+      --pink-border: #fbcfe8;
+      --pink-strong: #db2777;
+      --pink-soft: #fce7f3;
+      --text-main: #3b1d2e;
+      --text-muted: #7c5268;
+      --green-bg: #dcfce7;
+      --green-text: #166534;
+      --yellow-bg: #fef9c3;
+      --yellow-text: #854d0e;
+      --red-bg: #fee2e2;
+      --red-text: #991b1b;
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --shadow-soft: 0 10px 28px rgba(219, 39, 119, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Quicksand', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-main);
+      background: linear-gradient(160deg, var(--bg-start) 0%, var(--bg-mid) 50%, var(--bg-end) 100%);
+      min-height: 100vh;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .app-shell {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 16px 16px 104px;
+      min-height: 100vh;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1.5px solid var(--pink-border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-soft);
+      margin-bottom: 14px;
+    }
+
+    .btn-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 999px;
+      min-height: 44px;
+      padding: 10px 20px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.16s ease, background 0.16s ease, opacity 0.16s ease;
+    }
+    .btn-pill:active { transform: scale(0.97); }
+    .btn-pill:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, #ec4899, #db2777); color: #fff; }
+    .btn-soft { background: var(--pink-soft); color: #9d174d; }
+    .btn-danger { background: #fee2e2; color: #b91c1c; }
+    .btn-full { width: 100%; }
+
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+    .field input, .field textarea, .field select {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      border: 1.5px solid var(--pink-border);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+      background: #fffafc;
+      outline: none;
+    }
+    .field input:focus, .field textarea:focus, .field select:focus {
+      border-color: var(--pink-strong);
+      background: #fff;
+    }
+
+    .role-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--pink-soft);
+      padding: 5px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    .role-switch button {
+      border: none;
+      border-radius: 999px;
+      min-height: 40px;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 14px;
+      background: transparent;
+      color: #9d174d;
+      cursor: pointer;
+    }
+    .role-switch button.active {
+      background: #fff;
+      color: var(--pink-strong);
+      box-shadow: 0 3px 10px rgba(219, 39, 119, 0.14);
+    }
+
+    .alert {
+      border-radius: 16px;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      line-height: 1.45;
+    }
+    .alert-error { background: #fff1f2; border: 1px solid #fda4af; color: #9f1239; }
+    .alert-ok { background: #f0fdf4; border: 1px solid #86efac; color: #166534; }
+
+    .avatar {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f472b6, #db2777);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .stat-tile {
+      border: 1.5px solid var(--pink-border);
+      background: #fff;
+      border-radius: 20px;
+      padding: 14px;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      transition: transform 0.15s ease;
+    }
+    .stat-tile:active { transform: scale(0.98); }
+    .stat-num { font-size: 24px; font-weight: 700; color: var(--pink-strong); font-variant-numeric: tabular-nums; }
+    .stat-label { font-size: 13px; font-weight: 600; color: var(--text-muted); margin-top: 2px; }
+
+    .score-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .score-exam-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .score-box {
+      border-radius: 14px;
+      padding: 8px 6px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .score-box .lbl { font-size: 11px; font-weight: 700; opacity: 0.8; display: block; }
+    .score-box .val { font-size: 17px; font-weight: 700; margin-top: 2px; display: block; }
+    .score-green { background: var(--green-bg); color: var(--green-text); }
+    .score-yellow { background: var(--yellow-bg); color: var(--yellow-text); }
+    .score-red { background: var(--red-bg); color: var(--red-text); }
+    .score-neutral { background: #f8fafc; color: #475569; border: 1px dashed #cbd5e1; }
+    .score-excused { background: #ede9fe; color: #5b21b6; }
+
+    .bubble {
+      background: #fff;
+      border: 1.5px solid var(--pink-border);
+      border-radius: 20px 20px 20px 6px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .sticky-note {
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 12px;
+      border: 1.5px solid rgba(0, 0, 0, 0.06);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.05);
+    }
+    .note-pink { background: #ffe4ef; }
+    .note-yellow { background: #fef3c7; }
+    .note-mint { background: #d1fae5; }
+    .note-sky { background: #e0f2fe; }
+
+    .term-grid, .week-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .cal-btn {
+      border: 1.5px solid var(--pink-border);
+      background: #fff7fa;
+      color: var(--text-main);
+      border-radius: 14px;
+      padding: 8px 10px;
+      text-align: left;
+      font-family: inherit;
+      cursor: pointer;
+      min-height: 50px;
+      font-variant-numeric: tabular-nums;
+    }
+    .cal-btn.active {
+      background: linear-gradient(135deg, #ec4899, #db2777);
+      border-color: #db2777;
+      color: #fff;
+    }
+    .cal-btn.week-active {
+      background: var(--pink-soft);
+      border-color: var(--pink-strong);
+      color: #9d174d;
+    }
+    .day-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .day-cell {
+      background: #fff;
+      border: 1px solid var(--pink-border);
+      border-radius: 10px;
+      padding: 6px 4px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .deadline-box {
+      border-radius: 16px;
+      padding: 12px;
+      margin-bottom: 10px;
+      border: 1.5px solid var(--pink-border);
+      background: #fff7fa;
+    }
+    .deadline-urgent { background: #fffbeb; border-color: #fde68a; }
+    .deadline-today { background: #fff1f2; border-color: #fda4af; }
+
+    .photo-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .polaroid {
+      background: #fff;
+      border: 1.5px solid var(--pink-border);
+      border-radius: 16px;
+      padding: 8px 8px 12px;
+      box-shadow: var(--shadow-soft);
+      cursor: pointer;
+      transform: rotate(-1deg);
+      transition: transform 0.18s ease;
+    }
+    .polaroid:nth-child(even) { transform: rotate(1.2deg); }
+    .polaroid:hover { transform: rotate(0deg) scale(1.02); }
+    .polaroid img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: 10px;
+      background: #fdf2f8;
+      display: block;
+    }
+
+    .bottom-nav {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      width: calc(100% - 24px);
+      max-width: 490px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border: 1.5px solid var(--pink-border);
+      border-radius: 999px;
+      padding: 6px;
+      display: flex;
+      justify-content: space-around;
+      box-shadow: 0 12px 30px rgba(219, 39, 119, 0.16);
+      z-index: 40;
+    }
+    .nav-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      border-radius: 999px;
+      min-height: 46px;
+      padding: 4px 6px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+    .nav-btn.active {
+      background: var(--pink-soft);
+      color: var(--pink-strong);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(59, 29, 46, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 80;
+    }
+    .modal-card {
+      background: #fff;
+      border-radius: 24px;
+      padding: 20px;
+      width: 100%;
+      max-width: 460px;
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .chip-btn {
+      border: 1.5px solid var(--pink-border);
+      background: #fff;
+      color: var(--text-main);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip-btn.selected {
+      background: var(--pink-strong);
+      border-color: var(--pink-strong);
+      color: #fff;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+      .polaroid, .polaroid:nth-child(even) { transform: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="app-shell"></div>
+
+  <script>
+    var APP_TITLE = <?= JSON.stringify(APP_TITLE) ?>;
+    var SCORE_E_MEANING = <?= JSON.stringify(SCORE_E_MEANING) ?>;
+
+    var QUICK_TEMPLATES = [
+      'Con rất tập trung và tích cực phát biểu hôm nay 🌟',
+      'Con hoàn thành bài tập trên lớp đầy đủ, trình bày sạch đẹp ✨',
+      'Con hợp tác rất vui vẻ và giúp đỡ bạn cùng nhóm 🤝',
+      'Hôm nay con tiến bộ rõ rệt phần phát âm tiếng Anh 👏',
+      'Con cần chú ý tập trung hơn trong giờ nghe giảng nhé 💛',
+      'Con nhớ ôn thêm từ vựng ở nhà 10 phút tối nay nhé 📖'
+    ];
+
+    var SUBJECT_STYLE = {
+      english: { icon: '📘', bg: '#eff6ff', border: '#bfdbfe' },
+      flyers: { icon: '🚀', bg: '#fdf4ff', border: '#f5d0fe' },
+      science: { icon: '🔬', bg: '#ecfdf5', border: '#a7f3d0' },
+      math: { icon: '🧮', bg: '#fffbeb', border: '#fde68a' },
+      default: { icon: '📚', bg: '#fff1f2', border: '#fecdd3' }
+    };
+
+    var state = {
+      roleTab: 'PARENT',
+      sessionToken: null,
+      role: null,
+      mustChangePassword: false,
+      user: null,
+      activeTab: 'home',
+      selectedTermNumber: 2,
+      selectedWeekInTerm: 1,
+      calendarStartDate: '2026-09-07',
+      teacherScheduleTerm: 1,
+      parentData: null,
+      teacherData: null,
+      photoCache: {},
+      lightboxUrl: '',
+      lightboxCaption: '',
+      gradePreview: null,
+      autoFeedbackDrafts: [],
+      submittedFeedbackIds: {},
+      commentMode: 'single',
+      commentPreview: null,
+      oneTimePinModal: null,
+      loading: false,
+      errorMsg: '',
+      okMsg: ''
+    };
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function callGas(fnName) {
+      var args = Array.prototype.slice.call(arguments, 1);
+      return new Promise(function(resolve, reject) {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(function(err) {
+            reject(new Error((err && err.message) ? err.message : 'Có lỗi kết nối máy chủ.'));
+          })[fnName].apply(google.script.run, args);
+      });
+    }
+
+    function getGreeting() {
+      var h = new Date().getHours();
+      if (h < 11) return 'Chào buổi sáng ☀️';
+      if (h < 14) return 'Chào buổi trưa 🌤️';
+      if (h < 18) return 'Chào buổi chiều 🌷';
+      return 'Chào buổi tối 🌙';
+    }
+
+    function getInitial(name) {
+      var clean = String(name || '').replace(/\([^)]*\)/g, '').trim();
+      var parts = clean.split(/\s+/);
+      var last = parts[parts.length - 1] || 'B';
+      return last.charAt(0).toUpperCase();
+    }
+
+    function formatDueStatus(dueDateStr) {
+      if (!dueDateStr) return '';
+      var now = new Date();
+      var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      var p = String(dueDateStr).split('-');
+      if (p.length !== 3) return dueDateStr;
+      var due = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+      var diffDays = Math.round((due.getTime() - today.getTime()) / 86400000);
+      if (diffDays > 0) return 'Còn ' + diffDays + ' ngày';
+      if (diffDays === 0) return 'Hạn hôm nay';
+      return 'Đã quá hạn ' + Math.abs(diffDays) + ' ngày';
+    }
+
+    function getDaysLeft(dateStr) {
+      var now = new Date();
+      var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      var p = String(dateStr || '').split('-');
+      if (p.length !== 3) return 999;
+      var target = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+      return Math.round((target.getTime() - today.getTime()) / 86400000);
+    }
+
+    function extractTermNumber(termStr) {
+      var m = String(termStr || '').match(/(?:hk|kỳ|ky|term|semester)\s*([1-4])/i);
+      return m ? Number(m[1]) : null;
+    }
+
+    function buildAcademicSchedule(startIso) {
+      var p = String(startIso || '2026-09-07').split('-');
+      var base = (p.length === 3) ? new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])) : new Date(2026, 8, 7);
+      var dow = base.getDay();
+      var mon = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+      var notice = '';
+      if (dow >= 2 && dow <= 5) {
+        mon.setDate(mon.getDate() - (dow - 1));
+        notice = 'Tuần 1 được căn theo khung Thứ 2 – Thứ 6.';
+      } else if (dow === 6 || dow === 0) {
+        mon.setDate(mon.getDate() + (dow === 6 ? 2 : 1));
+        notice = 'Ngày chọn rơi vào cuối tuần nên Tuần 1 tự động bắt đầu từ Thứ 2 kế tiếp.';
+      }
+      function fmtShort(d) {
+        return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+      }
+      var y = mon.getFullYear();
+      var yearLabel = (mon.getMonth() + 1 >= 7) ? (y + '-' + (y + 1)) : ((y - 1) + '-' + y);
+      var labels = ['T2', 'T3', 'T4', 'T5', 'T6'];
+      var terms = [];
+      for (var t = 0; t < 4; t++) {
+        var weeks = [];
+        for (var w = 0; w < 8; w++) {
+          var gIdx = t * 8 + w;
+          var wMon = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + gIdx * 7);
+          var wFri = new Date(wMon.getFullYear(), wMon.getMonth(), wMon.getDate() + 4);
+          var days = [];
+          for (var dIdx = 0; dIdx < 5; dIdx++) {
+            var dd = new Date(wMon.getFullYear(), wMon.getMonth(), wMon.getDate() + dIdx);
+            days.push({ label: labels[dIdx], shortDate: fmtShort(dd) });
+          }
+          weeks.push({
+            globalWeek: gIdx + 1,
+            weekInTerm: w + 1,
+            shortRange: fmtShort(wMon) + ' – ' + fmtShort(wFri),
+            days: days
+          });
+        }
+        var firstMon = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + t * 56);
+        var lastFri = new Date(firstMon.getFullYear(), firstMon.getMonth(), firstMon.getDate() + 53);
+        terms.push({
+          termNumber: t + 1,
+          label: 'Kỳ ' + (t + 1),
+          termKey: yearLabel + ' HK' + (t + 1),
+          shortRange: fmtShort(firstMon) + ' – ' + fmtShort(lastFri),
+          weeks: weeks
+        });
+      }
+      return { academicYearLabel: yearLabel, adjustedNotice: notice, terms: terms };
+    }
+
+    function buildUpcomingDeadlines(tasks, activities) {
+      var list = [];
+      (tasks || []).forEach(function(t) {
+        var dl = getDaysLeft(t.dueDate);
+        if (dl < 0) return;
+        list.push({
+          title: t.title,
+          dueDate: t.dueDate,
+          timeLabel: 'Nhiệm vụ tuần',
+          note: t.description || 'Hoàn thành bài tập đúng hạn giúp cô nhé.',
+          daysLeft: dl,
+          label: dl === 0 ? '🔴 Hạn hôm nay' : (dl <= 3 ? '🟠 Còn ' + dl + ' ngày' : '🟢 Còn ' + dl + ' ngày')
+        });
+      });
+      (activities || []).forEach(function(a) {
+        if (!a.isDeadline && a.category !== 'kiem_tra') return;
+        var dl = getDaysLeft(a.eventDate);
+        if (dl < 0) return;
+        list.push({
+          title: a.title,
+          dueDate: a.eventDate,
+          timeLabel: a.timeLabel || 'Lịch lớp',
+          note: a.note || ('Địa điểm: ' + (a.location || '')),
+          daysLeft: dl,
+          label: dl === 0 ? '🔴 Hạn hôm nay' : (dl <= 3 ? '🟠 Còn ' + dl + ' ngày' : '🟢 Còn ' + dl + ' ngày')
+        });
+      });
+      list.sort(function(a, b) { return a.daysLeft - b.daysLeft || a.dueDate.localeCompare(b.dueDate); });
+      return list;
+    }
+
+    var ACT_CAT_LABELS = {
+      hoc_tap: '📘 Học tập',
+      kiem_tra: '✍️ Kiểm tra',
+      ngoai_khoa: '🌿 Ngoại khóa',
+      su_kien: '🎉 Sự kiện lớp'
+    };
+
+    function renderScoreCell(label, val, topic) {
+      var topicHtml = topic ? '<div style="font-size:10px;opacity:0.85;line-height:1.25;margin:2px 0 4px;">' + escapeHtml(topic) + '</div>' : '';
+      if (val === '' || val === null || val === undefined) {
+        return '<div class="score-box score-neutral"><span class="lbl">' + escapeHtml(label) + '</span>' + topicHtml + '<span class="val">–</span></div>';
+      }
+      if (String(val).toUpperCase() === 'E') {
+        return '<div class="score-box score-excused" title="' + escapeHtml(SCORE_E_MEANING) + '"><span class="lbl">' + escapeHtml(label) + '</span>' + topicHtml + '<span class="val">E</span></div>';
+      }
+      var n = Number(val);
+      var cls = n >= 8 ? 'score-green' : (n >= 5 ? 'score-yellow' : 'score-red');
+      var star = n >= 9 ? ' ⭐' : '';
+      return '<div class="score-box ' + cls + '"><span class="lbl">' + escapeHtml(label) + '</span>' + topicHtml + '<span class="val">' + escapeHtml(n) + star + '</span></div>';
+    }
+
+    function getSubjectStyle(subject) {
+      var s = String(subject || '').toLowerCase();
+      if (s.indexOf('flyers') !== -1) return SUBJECT_STYLE.flyers;
+      if (s.indexOf('science') !== -1) return SUBJECT_STYLE.science;
+      if (s.indexOf('math') !== -1) return SUBJECT_STYLE.math;
+      if (s.indexOf('english') !== -1) return SUBJECT_STYLE.english;
+      return SUBJECT_STYLE.default;
+    }
+
+    function render() {
+      var root = document.getElementById('app');
+      if (!state.sessionToken) {
+        root.innerHTML = renderLoginView();
+        bindLoginEvents();
+        return;
+      }
+      if (state.role === 'TEACHER' && state.mustChangePassword) {
+        root.innerHTML = renderChangePasswordView();
+        bindChangePasswordEvents();
+        return;
+      }
+      if (state.role === 'PARENT') {
+        root.innerHTML = renderParentView();
+        bindParentEvents();
+        return;
+      }
+      root.innerHTML = renderTeacherView();
+      bindTeacherEvents();
+    }
+
+    function renderLoginView() {
+      var isParent = state.roleTab === 'PARENT';
+      return '' +
+        '<div style="text-align:center;padding:24px 0 18px;">' +
+          '<div style="font-size:44px;margin-bottom:6px;">🌸</div>' +
+          '<h1 style="margin:0;font-size:24px;color:#be185d;">' + escapeHtml(APP_TITLE) + '</h1>' +
+          '<p style="margin:6px 0 0;color:#7c5268;font-size:14px;font-weight:600;">Đồng hành cùng con mỗi ngày đến lớp</p>' +
+        '</div>' +
+        '<div class="card">' +
+          '<div class="role-switch">' +
+            '<button type="button" id="tabRoleParent" class="' + (isParent ? 'active' : '') + '">👨‍👩‍👧 Phụ huynh</button>' +
+            '<button type="button" id="tabRoleTeacher" class="' + (!isParent ? 'active' : '') + '">👩‍🏫 Giáo viên</button>' +
+          '</div>' +
+          (state.errorMsg ? '<div class="alert alert-error">' + escapeHtml(state.errorMsg) + '</div>' : '') +
+          '<form id="loginForm">' +
+            '<div class="field">' +
+              '<label for="inpClass">Lớp</label>' +
+              '<input id="inpClass" required placeholder="Ví dụ: 5I3" autocomplete="off" />' +
+            '</div>' +
+            (isParent ? (
+              '<div class="field">' +
+                '<label for="inpStudent">Tên của bé</label>' +
+                '<input id="inpStudent" required placeholder="Họ tên hoặc biệt danh (vd: Annie)" autocomplete="off" />' +
+              '</div>' +
+              '<div class="field">' +
+                '<label for="inpPin">Password</label>' +
+                '<input id="inpPin" type="password" inputmode="numeric" required placeholder="Nhập 4–8 chữ số do cô cấp" />' +
+              '</div>'
+            ) : (
+              '<div class="field">' +
+                '<label for="inpUser">Tên đăng nhập</label>' +
+                '<input id="inpUser" required placeholder="Ví dụ: msphung" autocomplete="username" />' +
+              '</div>' +
+              '<div class="field">' +
+                '<label for="inpPwd">Mật khẩu</label>' +
+                '<input id="inpPwd" type="password" required placeholder="Nhập mật khẩu giáo viên" autocomplete="current-password" />' +
+              '</div>'
+            )) +
+            '<button type="submit" class="btn-pill btn-primary btn-full" ' + (state.loading ? 'disabled' : '') + '>' +
+              (state.loading ? 'Đang kiểm tra...' : 'Đăng nhập ✨') +
+            '</button>' +
+          '</form>' +
+        '</div>';
+    }
+
+    function bindLoginEvents() {
+      document.getElementById('tabRoleParent').onclick = function() {
+        state.roleTab = 'PARENT'; state.errorMsg = ''; render();
+      };
+      document.getElementById('tabRoleTeacher').onclick = function() {
+        state.roleTab = 'TEACHER'; state.errorMsg = ''; render();
+      };
+      document.getElementById('loginForm').onsubmit = function(e) {
+        e.preventDefault();
+        state.errorMsg = '';
+        state.loading = true;
+        render();
+        var classId = document.getElementById('inpClass').value;
+        if (state.roleTab === 'PARENT') {
+          var sName = document.getElementById('inpStudent').value;
+          var pin = document.getElementById('inpPin').value;
+          callGas('loginParent', classId, sName, pin).then(function(res) {
+            state.loading = false;
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.sessionToken = res.token;
+            state.role = 'PARENT';
+            state.user = res.user;
+            state.activeTab = 'home';
+            loadParentDashboard();
+          }).catch(function(err) {
+            state.loading = false; state.errorMsg = err.message; render();
+          });
+        } else {
+          var uname = document.getElementById('inpUser').value;
+          var pwd = document.getElementById('inpPwd').value;
+          callGas('loginTeacher', classId, uname, pwd).then(function(res) {
+            state.loading = false;
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.sessionToken = res.token;
+            state.role = 'TEACHER';
+            state.mustChangePassword = !!res.mustChangePassword;
+            state.user = res.user;
+            state.activeTab = 'grades';
+            if (state.mustChangePassword) { render(); } else { loadTeacherData(); }
+          }).catch(function(err) {
+            state.loading = false; state.errorMsg = err.message; render();
+          });
+        }
+      };
+    }
+
+    function renderChangePasswordView() {
+      return '' +
+        '<div class="card" style="margin-top:32px;">' +
+          '<h2 style="margin-top:0;color:#be185d;">🔐 Đổi mật khẩu lần đầu</h2>' +
+          '<p style="font-size:14px;color:#7c5268;">Để bảo mật lớp học, cô vui lòng đặt mật khẩu riêng trước khi vào sổ liên lạc nhé.</p>' +
+          (state.errorMsg ? '<div class="alert alert-error">' + escapeHtml(state.errorMsg) + '</div>' : '') +
+          '<form id="changePwdForm">' +
+            '<div class="field"><label>Mật khẩu tạm hiện tại</label><input id="cpOld" type="password" required /></div>' +
+            '<div class="field"><label>Mật khẩu mới (tối thiểu 6 ký tự)</label><input id="cpNew" type="password" minlength="6" required /></div>' +
+            '<div class="field"><label>Nhập lại mật khẩu mới</label><input id="cpNew2" type="password" minlength="6" required /></div>' +
+            '<button type="submit" class="btn-pill btn-primary btn-full">Lưu mật khẩu mới</button>' +
+          '</form>' +
+        '</div>';
+    }
+
+    function bindChangePasswordEvents() {
+      document.getElementById('changePwdForm').onsubmit = function(e) {
+        e.preventDefault();
+        var oldP = document.getElementById('cpOld').value;
+        var newP = document.getElementById('cpNew').value;
+        var newP2 = document.getElementById('cpNew2').value;
+        if (newP !== newP2) {
+          state.errorMsg = 'Hai lần nhập mật khẩu mới chưa khớp.';
+          render();
+          return;
+        }
+        callGas('changeTeacherPassword', state.sessionToken, oldP, newP).then(function(res) {
+          if (!res.ok) { state.errorMsg = res.message; render(); return; }
+          state.mustChangePassword = false;
+          state.errorMsg = '';
+          loadTeacherData();
+        }).catch(function(err) {
+          state.errorMsg = err.message; render();
+        });
+      };
+    }
+
+    function loadParentDashboard() {
+      state.loading = true;
+      render();
+      callGas('getParentDashboard', state.sessionToken).then(function(res) {
+        state.loading = false;
+        state.parentData = res;
+        state.calendarStartDate = res.schoolYearStart || '2026-09-07';
+        var termNums = (res.grades || []).map(function(g) { return extractTermNumber(g.term); }).filter(Boolean);
+        state.selectedTermNumber = termNums.length ? Math.max.apply(null, termNums) : 1;
+        state.selectedWeekInTerm = 1;
+        render();
+        // Tải ảnh qua máy chủ
+        (res.photos || []).forEach(function(p) {
+          if (!state.photoCache[p.id]) {
+            callGas('getPhotoData', state.sessionToken, p.id).then(function(imgRes) {
+              if (imgRes.ok) {
+                state.photoCache[p.id] = imgRes.dataUrl;
+                if (state.activeTab === 'photos') render();
+              }
+            });
+          }
+        });
+      }).catch(function(err) {
+        state.loading = false; state.errorMsg = err.message; render();
+      });
+    }
+
+    function renderParentView() {
+      var d = state.parentData;
+      if (!d) return '<div class="card" style="text-align:center;margin-top:40px;">Đang mở sổ liên lạc của bé... 🌸</div>';
+
+      var schedule = buildAcademicSchedule(state.calendarStartDate);
+      var activeTerm = schedule.terms[state.selectedTermNumber - 1] || schedule.terms[0];
+      var activeWeek = activeTerm.weeks[state.selectedWeekInTerm - 1] || activeTerm.weeks[0];
+      var upcomingDeadlines = buildUpcomingDeadlines(d.tasks, d.activities);
+
+      var gradesForTerm = d.grades.filter(function(g) {
+        var n = extractTermNumber(g.term);
+        return n !== null ? n === state.selectedTermNumber : g.term === activeTerm.termKey;
+      });
+      var starCount = 0;
+      gradesForTerm.forEach(function(g) {
+        [g.cw1, g.cw2, g.cw3, g.cw4, g.midTerm, g.finalScore].forEach(function(v) {
+          if (typeof v === 'number' && v >= 9) starCount++;
+        });
+      });
+
+      var body = '';
+      if (state.activeTab === 'home') {
+        var latestCmt = d.comments[0];
+        body = '' +
+          '<div class="card" style="display:flex;align-items:center;gap:14px;">' +
+            '<div class="avatar">' + escapeHtml(getInitial(d.student.fullName)) + '</div>' +
+            '<div style="flex:1;min-width:0;">' +
+              '<div style="font-size:13px;font-weight:700;color:#db2777;">' + getGreeting() + '</div>' +
+              '<div style="font-size:18px;font-weight:700;">' + escapeHtml(d.student.fullName) + '</div>' +
+              '<div style="font-size:13px;color:#7c5268;">Lớp ' + escapeHtml(d.student.classId) + ' · ' + escapeHtml(activeTerm.label) + ' (Tuần ' + activeWeek.weekInTerm + '/8)</div>' +
+            '</div>' +
+            '<button type="button" id="btnLogout" class="btn-pill btn-soft" style="min-height:38px;padding:6px 12px;font-size:13px;">Thoát</button>' +
+          '</div>' +
+          '<div class="stat-grid">' +
+            '<button type="button" class="stat-tile" data-jump="grades"><div class="stat-num">' + gradesForTerm.length + '</div><div class="stat-label">Môn học (' + starCount + ' ⭐)</div></button>' +
+            '<button type="button" class="stat-tile" data-jump="comments"><div class="stat-num">' + d.comments.length + '</div><div class="stat-label">Nhận xét từ cô</div></button>' +
+            '<button type="button" class="stat-tile" data-jump="tasks"><div class="stat-num">' + upcomingDeadlines.length + '</div><div class="stat-label">Deadline sắp tới</div></button>' +
+            '<button type="button" class="stat-tile" data-jump="photos"><div class="stat-num">' + d.photos.length + '</div><div class="stat-label">Ảnh của bé</div></button>' +
+          '</div>' +
+          '<div class="card">' +
+            '<h3 style="margin:0 0 8px;font-size:16px;color:#be185d;">⏰ Ghi chú deadline sắp tới</h3>' +
+            (upcomingDeadlines.length > 0
+              ? upcomingDeadlines.slice(0, 3).map(function(item) {
+                  var dCls = item.daysLeft === 0 ? 'deadline-box deadline-today' : (item.daysLeft <= 3 ? 'deadline-box deadline-urgent' : 'deadline-box');
+                  return '<div class="' + dCls + '">' +
+                    '<div style="display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:14px;">' +
+                      '<span>' + escapeHtml(item.title) + '</span>' +
+                      '<span style="white-space:nowrap;font-size:12px;">' + escapeHtml(item.label) + '</span>' +
+                    '</div>' +
+                    '<div style="font-size:12px;margin-top:4px;color:#5c364b;">📌 ' + escapeHtml(item.note) + '</div>' +
+                    '<div style="font-size:11px;color:#7c5268;margin-top:4px;">Ngày ' + escapeHtml(item.dueDate) + ' · ' + escapeHtml(item.timeLabel) + '</div>' +
+                  '</div>';
+                }).join('')
+              : '<div style="font-size:14px;color:#7c5268;">Chưa có deadline gấp nào sắp tới.</div>') +
+          '</div>' +
+          '<div class="card">' +
+            '<h3 style="margin:0 0 8px;font-size:16px;color:#be185d;">💬 Nhận xét mới nhất</h3>' +
+            (latestCmt
+              ? '<div style="font-size:15px;line-height:1.5;">' + escapeHtml(latestCmt.content) + '</div><div style="font-size:12px;color:#7c5268;margin-top:6px;">' + escapeHtml(latestCmt.authorName) + ' · ' + escapeHtml(latestCmt.createdAt.slice(0, 10)) + '</div>'
+              : '<div style="font-size:14px;color:#7c5268;">Chưa có nhận xét nào gần đây.</div>') +
+          '</div>';
+      } else if (state.activeTab === 'grades') {
+        body = '' +
+          '<div class="card">' +
+            '<h2 style="margin:0 0 6px;font-size:19px;color:#be185d;">📊 Điểm các môn học</h2>' +
+            '<div style="font-size:12px;color:#7c5268;font-weight:700;margin-bottom:10px;">Năm học ' + escapeHtml(schedule.academicYearLabel) + ' · 4 Kỳ × 8 Tuần (Thứ 2 – Thứ 6)</div>' +
+            '<div class="field" style="margin-bottom:8px;">' +
+              '<label for="inpParentStart">📅 Ngày bắt đầu năm học</label>' +
+              '<input id="inpParentStart" type="date" value="' + escapeHtml(state.calendarStartDate) + '" />' +
+            '</div>' +
+            (schedule.adjustedNotice ? '<div style="font-size:12px;color:#9d174d;background:#fdf2f8;padding:8px 10px;border-radius:10px;margin-bottom:8px;">🗓️ ' + escapeHtml(schedule.adjustedNotice) + '</div>' : '') +
+            '<div class="term-grid">' +
+              schedule.terms.map(function(t) {
+                return '<button type="button" class="cal-btn ' + (t.termNumber === state.selectedTermNumber ? 'active' : '') + '" data-term-num="' + t.termNumber + '">' +
+                  '<div style="font-weight:700;font-size:14px;">' + escapeHtml(t.label) + '</div>' +
+                  '<div style="font-size:11px;opacity:0.9;">' + escapeHtml(t.shortRange) + '</div>' +
+                '</button>';
+              }).join('') +
+            '</div>' +
+            '<div style="margin-top:12px;font-size:12px;font-weight:700;color:#be185d;">🗓️ 8 tuần của ' + escapeHtml(activeTerm.label) + ' (Thứ 2 – Thứ 6):</div>' +
+            '<div class="week-grid">' +
+              activeTerm.weeks.map(function(wk) {
+                return '<button type="button" class="cal-btn ' + (wk.weekInTerm === activeWeek.weekInTerm ? 'week-active' : '') + '" data-week-num="' + wk.weekInTerm + '">' +
+                  '<div style="font-weight:700;font-size:12px;">Tuần ' + wk.weekInTerm + ' <span style="opacity:0.7;">(T' + wk.globalWeek + '/32)</span></div>' +
+                  '<div style="font-size:11px;">' + escapeHtml(wk.shortRange) + '</div>' +
+                '</button>';
+              }).join('') +
+            '</div>' +
+            '<div class="day-strip">' +
+              activeWeek.days.map(function(day) {
+                return '<div class="day-cell"><div style="color:#db2777;font-size:11px;">' + escapeHtml(day.label) + '</div><div>' + escapeHtml(day.shortDate) + '</div></div>';
+              }).join('') +
+            '</div>' +
+            '<div style="font-size:12px;color:#7c5268;margin-top:10px;">Chú thích: <strong>–</strong> Chưa có điểm · <strong>E</strong>: ' + escapeHtml(SCORE_E_MEANING) + ' · <strong>⭐</strong> Từ 9 điểm trở lên</div>' +
+          '</div>' +
+          (gradesForTerm.length === 0 ? '<div class="card">Chưa có bảng điểm cho ' + escapeHtml(activeTerm.label) + ' (' + escapeHtml(activeTerm.shortRange) + ').</div>' : gradesForTerm.map(function(g) {
+            var st = getSubjectStyle(g.subject);
+            return '<div class="card" style="background:' + st.bg + ';border-color:' + st.border + ';">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+                '<div style="font-size:17px;font-weight:700;">' + st.icon + ' ' + escapeHtml(g.subject) + '</div>' +
+                '<div style="font-size:12px;color:#64748b;font-weight:700;">' + escapeHtml(g.teacherName) + '</div>' +
+              '</div>' +
+              '<div class="score-grid">' +
+                renderScoreCell('TX 1', g.cw1, g.topics && g.topics.cw1) +
+                renderScoreCell('TX 2', g.cw2, g.topics && g.topics.cw2) +
+                renderScoreCell('TX 3', g.cw3, g.topics && g.topics.cw3) +
+                renderScoreCell('TX 4', g.cw4, g.topics && g.topics.cw4) +
+              '</div>' +
+              '<div class="score-exam-grid">' +
+                renderScoreCell('Giữa kỳ', g.midTerm, g.topics && g.topics.midTerm) +
+                renderScoreCell('Cuối kỳ', g.finalScore, g.topics && g.topics.finalScore) +
+              '</div>' +
+            '</div>';
+          }).join(''));
+      } else if (state.activeTab === 'comments') {
+        body = '<h2 style="margin:6px 0 12px;font-size:19px;color:#be185d;">💬 Nhận xét hằng ngày</h2>' +
+          (d.comments.length === 0 ? '<div class="card">Chưa có nhận xét nào.</div>' : d.comments.map(function(c) {
+            return '<div class="bubble">' +
+              '<div style="font-size:15px;line-height:1.55;">' + escapeHtml(c.content) + '</div>' +
+              '<div style="font-size:12px;color:#7c5268;margin-top:8px;">' + escapeHtml(c.authorName) + ' · ' + escapeHtml(c.createdAt.slice(0, 10)) + (c.isClassWide ? ' · Cả lớp' : ' · Riêng bé') + '</div>' +
+            '</div>';
+          }).join(''));
+      } else if (state.activeTab === 'tasks') {
+        var activities = d.activities || [];
+        var calDocs = d.calendarDocs || [];
+        body = '' +
+          '<div class="card">' +
+            '<h2 style="margin:0 0 10px;font-size:18px;color:#be185d;">🗓️ Lịch hoạt động Trường & Lớp</h2>' +
+            (calDocs.length === 0 ? '<div style="font-size:14px;color:#7c5268;">Chưa có file lịch trường/lớp nào được đăng.</div>' : calDocs.map(function(doc) {
+              return '<div class="deadline-box" style="background:#fff;">' +
+                '<div style="font-size:11px;font-weight:700;color:#be185d;">' + (doc.scope === 'SCHOOL' ? '🏫 Lịch toàn trường' : '🎒 Lịch riêng lớp ' + escapeHtml(d.student.classId)) + ' · Năm học ' + escapeHtml(doc.academicYear || '2026-2027') + '</div>' +
+                '<div style="font-weight:700;font-size:15px;color:#3b1d2e;margin-top:2px;">' + escapeHtml(doc.title) + '</div>' +
+                (doc.note ? '<div style="font-size:12px;color:#5c364b;margin-top:4px;">' + escapeHtml(doc.note) + '</div>' : '') +
+                '<div style="margin-top:8px;"><button type="button" class="btn-pill btn-soft" style="min-height:36px;font-size:12px;padding:6px 12px;" data-open-cal-doc="' + escapeHtml(doc.id) + '" data-cal-title="' + escapeHtml(doc.title) + '">📄 Xem / Tải file lịch</button></div>' +
+              '</div>';
+            }).join('')) +
+          '</div>' +
+          '<div class="card">' +
+            '<h2 style="margin:0 0 10px;font-size:18px;color:#be185d;">⏰ Ghi chú deadline sắp tới</h2>' +
+            (upcomingDeadlines.length === 0 ? '<div style="font-size:14px;color:#7c5268;">Chưa có deadline gấp nào sắp tới.</div>' : upcomingDeadlines.map(function(item) {
+              var dCls = item.daysLeft === 0 ? 'deadline-box deadline-today' : (item.daysLeft <= 3 ? 'deadline-box deadline-urgent' : 'deadline-box');
+              return '<div class="' + dCls + '">' +
+                '<div style="display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:14px;"><span>' + escapeHtml(item.title) + '</span><span style="font-size:12px;white-space:nowrap;">' + escapeHtml(item.label) + '</span></div>' +
+                '<div style="font-size:12px;color:#7c5268;margin-top:3px;">Hạn: ' + escapeHtml(item.dueDate) + ' · ' + escapeHtml(item.timeLabel) + '</div>' +
+                '<div style="font-size:13px;margin-top:6px;background:#fff;padding:8px 10px;border-radius:10px;">📌 <strong>Ghi chú:</strong> ' + escapeHtml(item.note) + '</div>' +
+              '</div>';
+            }).join('')) +
+          '</div>' +
+          '<div class="card">' +
+            '<h2 style="margin:0 0 10px;font-size:18px;color:#be185d;">📅 Lịch hoạt động lớp ' + escapeHtml(d.student.classId) + '</h2>' +
+            (activities.length === 0 ? '<div style="font-size:14px;color:#7c5268;">Chưa có lịch hoạt động nào.</div>' : activities.map(function(a) {
+              return '<div class="deadline-box" style="background:#fff;">' +
+                '<div style="display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:14px;color:#9d174d;"><span>' + escapeHtml(ACT_CAT_LABELS[a.category] || '📘 Hoạt động') + ' · ' + escapeHtml(a.title) + '</span></div>' +
+                '<div style="font-size:12px;color:#5c364b;margin-top:4px;">🗓️ ' + escapeHtml(a.eventDate) + ' · 🕒 ' + escapeHtml(a.timeLabel) + ' · 📍 ' + escapeHtml(a.location) + '</div>' +
+                (a.note ? '<div style="font-size:12px;color:#4a2b3d;margin-top:6px;background:#fff7fa;padding:7px 9px;border-radius:10px;">📌 ' + escapeHtml(a.note) + '</div>' : '') +
+              '</div>';
+            }).join('')) +
+          '</div>' +
+          '<h2 style="margin:6px 0 12px;font-size:18px;color:#be185d;">📝 Nhiệm vụ tuần của lớp</h2>' +
+          (d.tasks.length === 0 ? '<div class="card">Hiện chưa có nhiệm vụ tuần nào.</div>' : d.tasks.map(function(t) {
+            return '<div class="sticky-note note-' + escapeHtml(t.noteColor || 'pink') + '">' +
+              '<div style="font-size:16px;font-weight:700;">' + escapeHtml(t.title) + '</div>' +
+              (t.description ? '<div style="font-size:14px;margin-top:6px;line-height:1.5;">' + escapeHtml(t.description) + '</div>' : '') +
+              '<div style="font-size:12px;font-weight:700;margin-top:10px;color:#7c5268;">Hạn nộp: ' + escapeHtml(t.dueDate) + ' · ' + escapeHtml(formatDueStatus(t.dueDate)) + '</div>' +
+            '</div>';
+          }).join(''));
+      } else if (state.activeTab === 'photos') {
+        body = '<h2 style="margin:6px 0 12px;font-size:19px;color:#be185d;">📷 Khoảnh khắc của bé</h2>' +
+          (d.photos.length === 0 ? '<div class="card">Chưa có hình ảnh nào được gắn thẻ bé.</div>' : '<div class="photo-grid">' + d.photos.map(function(p) {
+            var src = state.photoCache[p.id] || '';
+            return '<div class="polaroid" data-photo-id="' + escapeHtml(p.id) + '" data-photo-cap="' + escapeHtml(p.caption) + '">' +
+              (src ? '<img src="' + src + '" alt="' + escapeHtml(p.caption) + '" />' : '<div style="aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;background:#fdf2f8;border-radius:10px;font-size:12px;color:#9d174d;">Đang tải ảnh...</div>') +
+              '<div style="font-size:12px;font-weight:700;margin-top:8px;">' + escapeHtml(p.caption) + '</div>' +
+              '<div style="font-size:11px;color:#7c5268;">' + escapeHtml(p.createdAt.slice(0, 10)) + '</div>' +
+            '</div>';
+          }).join('') + '</div>');
+      }
+
+      var lightbox = state.lightboxUrl ? (
+        '<div class="modal-backdrop" id="lightboxClose">' +
+          '<div class="modal-card" style="padding:12px;">' +
+            '<img src="' + state.lightboxUrl + '" style="width:100%;border-radius:16px;display:block;" alt="' + escapeHtml(state.lightboxCaption) + '" />' +
+            '<div style="margin-top:10px;font-weight:700;text-align:center;">' + escapeHtml(state.lightboxCaption) + '</div>' +
+            '<button type="button" class="btn-pill btn-soft btn-full" style="margin-top:10px;" id="btnCloseLb">Đóng ảnh</button>' +
+          '</div>' +
+        '</div>'
+      ) : '';
+
+      var nav = '' +
+        '<nav class="bottom-nav">' +
+          '<button type="button" class="nav-btn ' + (state.activeTab === 'home' ? 'active' : '') + '" data-tab="home"><span>🏠</span>Trang chủ</button>' +
+          '<button type="button" class="nav-btn ' + (state.activeTab === 'grades' ? 'active' : '') + '" data-tab="grades"><span>📊</span>Điểm</button>' +
+          '<button type="button" class="nav-btn ' + (state.activeTab === 'comments' ? 'active' : '') + '" data-tab="comments"><span>💬</span>Nhận xét</button>' +
+          '<button type="button" class="nav-btn ' + (state.activeTab === 'tasks' ? 'active' : '') + '" data-tab="tasks"><span>📅</span>Lịch & NV</button>' +
+          '<button type="button" class="nav-btn ' + (state.activeTab === 'photos' ? 'active' : '') + '" data-tab="photos"><span>📷</span>Ảnh</button>' +
+        '</nav>';
+
+      return body + lightbox + nav;
+    }
+
+    function bindParentEvents() {
+      var btnOut = document.getElementById('btnLogout');
+      if (btnOut) btnOut.onclick = logout;
+
+      document.querySelectorAll('[data-tab], [data-jump]').forEach(function(el) {
+        el.onclick = function() {
+          state.activeTab = el.getAttribute('data-tab') || el.getAttribute('data-jump');
+          render();
+        };
+      });
+
+      var inpParentStart = document.getElementById('inpParentStart');
+      if (inpParentStart) {
+        inpParentStart.onchange = function() {
+          if (inpParentStart.value) {
+            state.calendarStartDate = inpParentStart.value;
+            render();
+          }
+        };
+      }
+
+      document.querySelectorAll('[data-term-num]').forEach(function(el) {
+        el.onclick = function() {
+          state.selectedTermNumber = Number(el.getAttribute('data-term-num')) || 1;
+          state.selectedWeekInTerm = 1;
+          render();
+        };
+      });
+
+      document.querySelectorAll('[data-week-num]').forEach(function(el) {
+        el.onclick = function() {
+          state.selectedWeekInTerm = Number(el.getAttribute('data-week-num')) || 1;
+          render();
+        };
+      });
+
+      document.querySelectorAll('[data-open-cal-doc]').forEach(function(btn) {
+        btn.onclick = function() {
+          var docId = btn.getAttribute('data-open-cal-doc');
+          btn.disabled = true;
+          callGas('getCalendarDocData', state.sessionToken, docId).then(function(res) {
+            btn.disabled = false;
+            if (!res.ok) { alert(res.message || 'Không tải được file lịch.'); return; }
+            if (res.mimeType === 'application/pdf') {
+              var a = document.createElement('a');
+              a.href = res.dataUrl;
+              a.download = res.fileName || 'lich-hoat-dong.pdf';
+              a.click();
+            } else {
+              state.lightboxUrl = res.dataUrl;
+              state.lightboxCaption = btn.getAttribute('data-cal-title') || '';
+              render();
+            }
+          }).catch(function() { btn.disabled = false; });
+        };
+      });
+
+      document.querySelectorAll('[data-photo-id]').forEach(function(el) {
+        el.onclick = function() {
+          var id = el.getAttribute('data-photo-id');
+          if (state.photoCache[id]) {
+            state.lightboxUrl = state.photoCache[id];
+            state.lightboxCaption = el.getAttribute('data-photo-cap') || '';
+            render();
+          }
+        };
+      });
+
+      var closeLb = document.getElementById('btnCloseLb');
+      if (closeLb) closeLb.onclick = function() { state.lightboxUrl = ''; render(); };
+    }
+
+    // ==================== GIAO DIỆN GIÁO VIÊN ====================
+
+    function loadTeacherData() {
+      state.loading = true;
+      render();
+      callGas('getTeacherBootstrap', state.sessionToken).then(function(res) {
+        state.loading = false;
+        state.teacherData = res;
+        state.calendarStartDate = res.schoolYearStart || '2026-09-07';
+        render();
+      }).catch(function(err) {
+        state.loading = false; state.errorMsg = err.message; render();
+      });
+    }
+
+    function inferTermFromFilename(name) {
+      var m = String(name || '').match(/(\d{4}\s*-\s*\d{4}).*?(?:term|hk|semester)[_\s-]*(\d+)/i);
+      if (m) return m[1].replace(/\s+/g, '') + ' HK' + m[2];
+      return '';
+    }
+
+    function parseSchoolWorkbook(arrayBuffer, fileName) {
+      var wb = XLSX.read(arrayBuffer, { type: 'array' });
+      var validMap = {};
+      (state.teacherData.students || []).forEach(function(s) { validMap[s.studentId.toLowerCase()] = s.fullName; });
+
+      var validRecords = [];
+      var errorRows = [];
+      var missingAccountRows = [];
+      var skippedSheets = [];
+
+      wb.SheetNames.forEach(function(sheetName) {
+        if (/summary|tong\s*hop|tổng\s*hợp|overview|gpa|ranking|danh\s*sach/i.test(sheetName)) {
+          skippedSheets.push(sheetName);
+          return;
+        }
+        var ws = wb.Sheets[sheetName];
+        var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        if (!rows || rows.length < 2) { skippedSheets.push(sheetName); return; }
+
+        // Tìm dòng tiêu đề theo tên cột (hỗ trợ cả tiêu đề có kèm nội dung kiểm tra)
+        var headerIdx = -1;
+        var col = {};
+        var inlineTopics = {};
+        var scorePatterns = [
+          { key: 'cw1', re: /^(?:coursework|cw|tx|thuong\s*xuyen|thường\s*xuyên)[\s._-]*1\b/i },
+          { key: 'cw2', re: /^(?:coursework|cw|tx|thuong\s*xuyen|thường\s*xuyên)[\s._-]*2\b/i },
+          { key: 'cw3', re: /^(?:coursework|cw|tx|thuong\s*xuyen|thường\s*xuyên)[\s._-]*3\b/i },
+          { key: 'cw4', re: /^(?:coursework|cw|tx|thuong\s*xuyen|thường\s*xuyên)[\s._-]*4\b/i },
+          { key: 'midTerm', re: /^(?:mid[\s._-]*term|mid|giua\s*ky|giữa\s*kỳ)\b/i },
+          { key: 'finalScore', re: /^(?:final(?:\s*exam)?|cuoi\s*ky|cuối\s*kỳ)\b/i }
+        ];
+        for (var r = 0; r < Math.min(rows.length, 15); r++) {
+          var rowMap = {};
+          var scCols = {};
+          var scInline = {};
+          rows[r].forEach(function(cell, idx) {
+            var rawStr = String(cell || '').trim();
+            var k = rawStr.toLowerCase().replace(/[^a-z0-9]+/g, '');
+            if (k && rowMap[k] === undefined) rowMap[k] = idx;
+            for (var p = 0; p < scorePatterns.length; p++) {
+              var m = rawStr.match(scorePatterns[p].re);
+              if (m && scCols[scorePatterns[p].key] === undefined) {
+                scCols[scorePatterns[p].key] = idx;
+                var rest = rawStr.slice(m[0].length).trim().replace(/^[:\-–—|]+\s*/, '').trim();
+                var pr = rest.match(/^\((.+)\)$/);
+                if (pr) rest = pr[1].trim();
+                if (rest) scInline[scorePatterns[p].key] = rest;
+                break;
+              }
+            }
+          });
+          if (rowMap['email'] !== undefined && (scCols.cw1 !== undefined || scCols.midTerm !== undefined)) {
+            headerIdx = r;
+            col = {
+              email: rowMap['email'],
+              name: rowMap['fullname'] !== undefined ? rowMap['fullname'] : rowMap['name'],
+              cw1: scCols.cw1,
+              cw2: scCols.cw2,
+              cw3: scCols.cw3,
+              cw4: scCols.cw4,
+              mid: scCols.midTerm,
+              fin: scCols.finalScore
+            };
+            inlineTopics = scInline;
+            break;
+          }
+        }
+
+        if (headerIdx === -1) { skippedSheets.push(sheetName); return; }
+
+        // Đọc tên môn & tên giáo viên từ phần đầu sheet
+        var subjectName = sheetName;
+        var teacherName = '';
+        for (var h = 0; h < headerIdx; h++) {
+          var line = rows[h].map(function(v) { return String(v || '').trim(); }).filter(Boolean).join(' ');
+          var sm = line.match(/(?:subject|môn(?:\s*học)?)\s*[:\-]\s*([^|]+)/i);
+          if (sm) subjectName = sm[1].trim();
+          var tm = line.match(/(?:teacher|giáo\s*viên)\s*[:\-]\s*([^|]+)/i);
+          if (tm) teacherName = tm[1].trim();
+        }
+
+        // Kiểm tra dòng phụ mô tả nội dung kiểm tra ngay dưới tiêu đề
+        var sheetTopics = {
+          cw1: inlineTopics.cw1 || '',
+          cw2: inlineTopics.cw2 || '',
+          cw3: inlineTopics.cw3 || '',
+          cw4: inlineTopics.cw4 || '',
+          midTerm: inlineTopics.midTerm || '',
+          finalScore: inlineTopics.finalScore || ''
+        };
+        var dataStartIdx = headerIdx + 1;
+        if (headerIdx + 1 < rows.length) {
+          var subRow = rows[headerIdx + 1];
+          var subEmail = String(subRow[col.email] || '').trim();
+          if (!subEmail) {
+            var pairs = [['cw1', col.cw1], ['cw2', col.cw2], ['cw3', col.cw3], ['cw4', col.cw4], ['midTerm', col.mid], ['finalScore', col.fin]];
+            var hits = 0;
+            pairs.forEach(function(pr) {
+              if (pr[1] !== undefined) {
+                var txt = String(subRow[pr[1]] || '').trim();
+                if (txt.length >= 2 && !/^(?:n\/a|e|-|–)$/i.test(txt) && isNaN(Number(txt.replace(',', '.')))) {
+                  sheetTopics[pr[0]] = txt;
+                  hits++;
+                }
+              }
+            });
+            if (hits >= 2) dataStartIdx = headerIdx + 2;
+          }
+        }
+
+        function parseCell(rawVal) {
+          var s = String(rawVal == null ? '' : rawVal).trim();
+          if (!s || /^n\/a$/i.test(s) || s === '-' || s === '–') return { ok: true, value: '' };
+          if (/^e$/i.test(s)) return { ok: true, value: 'E' };
+          var n = Number(s.replace(',', '.'));
+          if (isNaN(n) || n < 0 || n > 10) return { ok: false, raw: s };
+          return { ok: true, value: Math.round(n * 100) / 100 };
+        }
+
+        for (var i = dataStartIdx; i < rows.length; i++) {
+          var row = rows[i];
+          var email = String(row[col.email] || '').trim();
+          if (!email) continue;
+          var sid = email.indexOf('@') !== -1 ? email.split('@')[0].trim().toLowerCase() : email.toLowerCase();
+          var rowStudentName = col.name !== undefined ? String(row[col.name] || '').trim() : sid;
+
+          if (!validMap[sid]) {
+            missingAccountRows.push({ sheet: sheetName, rowNum: i + 1, studentId: sid, fullName: rowStudentName });
+            continue;
+          }
+
+          var c1 = parseCell(col.cw1 !== undefined ? row[col.cw1] : '');
+          var c2 = parseCell(col.cw2 !== undefined ? row[col.cw2] : '');
+          var c3 = parseCell(col.cw3 !== undefined ? row[col.cw3] : '');
+          var c4 = parseCell(col.cw4 !== undefined ? row[col.cw4] : '');
+          var mid = parseCell(col.mid !== undefined ? row[col.mid] : '');
+          var fin = parseCell(col.fin !== undefined ? row[col.fin] : '');
+
+          var bad = [c1, c2, c3, c4, mid, fin].filter(function(x) { return !x.ok; });
+          if (bad.length > 0) {
+            errorRows.push({ sheet: sheetName, rowNum: i + 1, studentName: validMap[sid], reason: 'Điểm ngoài phạm vi 0–10: ' + bad.map(function(b) { return b.raw; }).join(', ') });
+            continue;
+          }
+
+          validRecords.push({
+            studentId: sid,
+            studentName: validMap[sid],
+            subject: subjectName,
+            teacherName: teacherName,
+            cw1: c1.value,
+            cw2: c2.value,
+            cw3: c3.value,
+            cw4: c4.value,
+            midTerm: mid.value,
+            finalScore: fin.value,
+            topics: sheetTopics
+          });
+        }
+      });
+
+      return {
+        fileName: fileName,
+        term: inferTermFromFilename(fileName),
+        validRecords: validRecords,
+        errorRows: errorRows,
+        missingAccountRows: missingAccountRows,
+        skippedSheets: skippedSheets
+      };
+    }
+
+    function buildAutoFeedbackGas(records, termLabel) {
+      var grouped = {};
+      (records || []).forEach(function(r) {
+        if (!grouped[r.studentId]) grouped[r.studentId] = { studentId: r.studentId, studentName: r.studentName, rows: [] };
+        grouped[r.studentId].rows.push(r);
+      });
+      var fields = [
+        { k: 'cw1', l: 'TX 1' }, { k: 'cw2', l: 'TX 2' }, { k: 'cw3', l: 'TX 3' },
+        { k: 'cw4', l: 'TX 4' }, { k: 'midTerm', l: 'Giữa kỳ' }, { k: 'finalScore', l: 'Cuối kỳ' }
+      ];
+      var termTxt = termLabel || 'Kỳ học hiện tại';
+      return Object.keys(grouped).map(function(sid) {
+        var g = grouped[sid];
+        var weak = []; var reinforce = []; var strong = [];
+        g.rows.forEach(function(row) {
+          var t = row.topics || {};
+          fields.forEach(function(f) {
+            var v = row[f.k];
+            if (typeof v === 'number') {
+              var it = { subject: row.subject, topic: t[f.k] || f.l, score: v };
+              if (v < 7) weak.push(it);
+              else if (v < 8.5) reinforce.push(it);
+              else if (v >= 9) strong.push(it);
+            }
+          });
+        });
+        weak.sort(function(a, b) { return a.score - b.score; });
+        reinforce.sort(function(a, b) { return a.score - b.score; });
+        var fmt = function(arr) { return arr.slice(0, 4).map(function(x) { return x.subject + ' – ' + x.topic + ' (' + x.score + ')'; }).join('; '); };
+        var msg = '';
+        var level = 'excellent';
+        if (weak.length) {
+          level = 'needs_focus';
+          msg = '[' + termTxt + '] Ba mẹ cùng con ưu tiên ôn tập và cải thiện các nội dung: ' + fmt(weak) + '. Ba mẹ dành 10–15 phút mỗi tối cùng con xem lại bài, cô sẽ kèm thêm cho con trên lớp nhé 💛';
+        } else if (reinforce.length) {
+          level = 'reinforce';
+          msg = '[' + termTxt + '] Con nắm kiến thức khá ổn! Để bài làm chắc chắn hơn nữa, ba mẹ gợi ý con ôn thêm phần: ' + fmt(reinforce) + '.';
+        } else {
+          msg = '[' + termTxt + '] Cô khen con giữ phong độ học tập rất xuất sắc' + (strong.length ? ' ở các nội dung: ' + fmt(strong) : '') + ' 🌟';
+        }
+        return { studentId: sid, studentName: g.studentName, level: level, suggestedComment: msg };
+      });
+    }
+
+    function normalizeViKey(str) {
+      return String(str == null ? '' : str)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '');
+    }
+
+    function downloadCommentTemplateExcel(classId, students) {
+      var today = new Date().toISOString().slice(0, 10);
+      var rows = [
+        ['MẪU NHẬN XÉT ĐỒNG LOẠT LỚP ' + classId, '', '', '', 'Điền cột "Nhận xét cho bé" rồi tải file này lên. Em nào để trống sẽ tự bỏ qua.'],
+        [],
+        ['STT', 'Mã học sinh', 'Họ và tên', 'Ngày nhận xét', 'Nhận xét cho bé']
+      ];
+      (students || []).forEach(function(s, idx) {
+        rows.push([idx + 1, s.studentId, s.fullName, today, '']);
+      });
+      var wb = XLSX.utils.book_new();
+      var ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = [{ wch: 6 }, { wch: 18 }, { wch: 30 }, { wch: 16 }, { wch: 62 }];
+      XLSX.utils.book_append_sheet(wb, ws, 'NhanXet');
+      var out = XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true });
+      var blob = new Blob([new Uint8Array(out)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'MauNhanXet_' + classId + '.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
+    }
+
+    function parseCommentWorkbookGas(arrayBuffer, fileName) {
+      var wb = XLSX.read(arrayBuffer, { type: 'array' });
+      var students = (state.teacherData && state.teacherData.students) || [];
+      var byId = {};
+      students.forEach(function(s) { byId[s.studentId.toLowerCase()] = s; });
+      var today = new Date().toISOString().slice(0, 10);
+
+      var rows = [];
+      var headerIdx = -1;
+      var col = { id: -1, name: -1, date: -1, comment: -1 };
+      for (var sIdx = 0; sIdx < wb.SheetNames.length; sIdx++) {
+        var ws = wb.Sheets[wb.SheetNames[sIdx]];
+        var sheetRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        for (var r = 0; r < Math.min(sheetRows.length, 15); r++) {
+          var rm = {};
+          sheetRows[r].forEach(function(c, idx) {
+            var k = normalizeViKey(c);
+            if (k && rm[k] === undefined) rm[k] = idx;
+          });
+          var idIdx = rm.mahocsinh !== undefined ? rm.mahocsinh : (rm.mahs !== undefined ? rm.mahs : (rm.studentid !== undefined ? rm.studentid : (rm.email !== undefined ? rm.email : -1)));
+          var nameIdx = rm.hovaten !== undefined ? rm.hovaten : (rm.hoten !== undefined ? rm.hoten : (rm.fullname !== undefined ? rm.fullname : (rm.name !== undefined ? rm.name : -1)));
+          var cmtIdx = rm.nhanxetchobe !== undefined ? rm.nhanxetchobe : (rm.nhanxet !== undefined ? rm.nhanxet : (rm.noidung !== undefined ? rm.noidung : (rm.comment !== undefined ? rm.comment : -1)));
+          var dateIdx = rm.ngaynhanxet !== undefined ? rm.ngaynhanxet : (rm.ngay !== undefined ? rm.ngay : (rm.date !== undefined ? rm.date : -1));
+          if (cmtIdx >= 0 && (idIdx >= 0 || nameIdx >= 0)) {
+            rows = sheetRows;
+            headerIdx = r;
+            col = { id: idIdx, name: nameIdx, date: dateIdx, comment: cmtIdx };
+            break;
+          }
+        }
+        if (headerIdx >= 0) break;
+      }
+
+      if (headerIdx === -1) {
+        return {
+          fileName: fileName,
+          validRecords: [],
+          skippedEmptyCount: 0,
+          errorRows: [{ rowNum: 1, studentRef: 'Tiêu đề', reason: 'Không tìm thấy cột Mã học sinh / Họ và tên và cột Nhận xét cho bé.' }],
+          missingAccountRows: []
+        };
+      }
+
+      var validRecords = [];
+      var errorRows = [];
+      var missingAccountRows = [];
+      var skippedEmptyCount = 0;
+
+      for (var i = headerIdx + 1; i < rows.length; i++) {
+        var row = rows[i];
+        var rawId = col.id >= 0 ? String(row[col.id] || '').trim() : '';
+        var rawName = col.name >= 0 ? String(row[col.name] || '').trim() : '';
+        var rawContent = col.comment >= 0 ? String(row[col.comment] || '').trim() : '';
+        if (!rawId && !rawName && !rawContent) continue;
+        if (!rawContent) { skippedEmptyCount++; continue; }
+
+        var matched = null;
+        if (rawId) {
+          var sid = (rawId.indexOf('@') >= 0 ? rawId.split('@')[0] : rawId).trim().toLowerCase();
+          matched = byId[sid] || null;
+          if (!matched) {
+            missingAccountRows.push({ rowNum: i + 1, studentRef: rawName || sid, reason: 'Chưa có tài khoản trong lớp' });
+            continue;
+          }
+        } else if (rawName) {
+          var targetNorm = normalizeViKey(rawName);
+          var cands = students.filter(function(s) {
+            return normalizeViKey(s.fullName) === targetNorm || normalizeViKey(s.fullName.replace(/\([^)]*\)/g, '')) === targetNorm;
+          });
+          if (cands.length === 1) matched = cands[0];
+          else if (cands.length > 1) {
+            errorRows.push({ rowNum: i + 1, studentRef: rawName, reason: 'Nhiều bé trùng tên — hãy điền thêm cột Mã học sinh.' });
+            continue;
+          } else {
+            missingAccountRows.push({ rowNum: i + 1, studentRef: rawName, reason: 'Không tìm thấy bé trong danh sách lớp' });
+            continue;
+          }
+        }
+
+        var rawDate = col.date >= 0 ? String(row[col.date] || '').trim() : '';
+        var cmtDate = /^\d{4}-\d{2}-\d{2}/.test(rawDate) ? rawDate.slice(0, 10) : today;
+        validRecords.push({
+          rowNum: i + 1,
+          studentId: matched.studentId,
+          studentName: matched.fullName,
+          commentDate: cmtDate,
+          content: rawContent
+        });
+      }
+
+      return {
+        fileName: fileName,
+        validRecords: validRecords,
+        skippedEmptyCount: skippedEmptyCount,
+        errorRows: errorRows,
+        missingAccountRows: missingAccountRows
+      };
+    }
+
+    function compressImageTo1280(file) {
+      return new Promise(function(resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function(ev) {
+          var img = new Image();
+          img.onload = function() {
+            var maxEdge = 1280;
+            var w = img.width;
+            var h = img.height;
+            if (w > maxEdge || h > maxEdge) {
+              if (w >= h) { h = Math.round(h * maxEdge / w); w = maxEdge; }
+              else { w = Math.round(w * maxEdge / h); h = maxEdge; }
+            }
+            var canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve({ name: file.name, base64: canvas.toDataURL('image/jpeg', 0.82) });
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderTeacherView() {
+      var d = state.teacherData;
+      if (!d) return '<div class="card" style="text-align:center;margin-top:40px;">Đang tải dữ liệu lớp... 🌸</div>';
+
+      var header = '' +
+        '<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+          '<div>' +
+            '<div style="font-size:12px;font-weight:700;color:#db2777;">👩‍🏫 Chế độ Giáo viên · Lớp ' + escapeHtml(d.teacher.classId) + '</div>' +
+            '<div style="font-size:18px;font-weight:700;">' + escapeHtml(d.teacher.displayName) + '</div>' +
+          '</div>' +
+          '<button type="button" id="btnLogout" class="btn-pill btn-soft" style="min-height:38px;padding:6px 12px;font-size:13px;">Thoát</button>' +
+        '</div>' +
+        (state.errorMsg ? '<div class="alert alert-error">' + escapeHtml(state.errorMsg) + '</div>' : '') +
+        (state.okMsg ? '<div class="alert alert-ok">' + escapeHtml(state.okMsg) + '</div>' : '');
+
+      var body = '';
+      if (state.activeTab === 'grades') {
+        var tSched = buildAcademicSchedule(state.calendarStartDate);
+        var tTerm = tSched.terms[state.teacherScheduleTerm - 1] || tSched.terms[0];
+        body = '<div class="card">' +
+          '<h3 style="margin:0 0 8px;color:#be185d;">📅 Lịch năm học (4 Kỳ × 8 Tuần · T2–T6)</h3>' +
+          '<div class="field"><label for="inpTeacherStart">Ngày bắt đầu năm học</label><input id="inpTeacherStart" type="date" value="' + escapeHtml(state.calendarStartDate) + '" /></div>' +
+          '<button type="button" id="btnSaveSchoolStart" class="btn-pill btn-primary btn-full" style="margin-bottom:10px;">Lưu lịch năm học</button>' +
+          '<div class="term-grid">' +
+            tSched.terms.map(function(tm) {
+              return '<button type="button" class="cal-btn ' + (tm.termNumber === state.teacherScheduleTerm ? 'active' : '') + '" data-t-term="' + tm.termNumber + '">' +
+                '<div style="font-weight:700;font-size:13px;">' + escapeHtml(tm.label) + '</div>' +
+                '<div style="font-size:11px;">' + escapeHtml(tm.shortRange) + '</div>' +
+              '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="week-grid">' +
+            tTerm.weeks.map(function(wk) {
+              return '<div class="cal-btn" style="cursor:default;"><div style="font-weight:700;font-size:12px;">Tuần ' + wk.weekInTerm + '</div><div style="font-size:11px;">T2–T6: ' + escapeHtml(wk.shortRange) + '</div></div>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+        '<div class="card">' +
+          '<h3 style="margin:0 0 8px;color:#be185d;">📊 Tải file điểm Excel của trường</h3>' +
+          '<p style="font-size:13px;color:#7c5268;margin-top:0;">Tự động bỏ qua sheet tổng hợp, chỉ lấy 6 cột (CW 1–4, Mid-term, Final), ghi đè khi tải lại file đã sửa.</p>' +
+          '<input type="file" id="inpExcel" accept=".xlsx,.xls" style="width:100%;margin-bottom:10px;" />' +
+          (state.gradePreview ? (
+            '<div style="margin-top:10px;border-top:1px dashed #fbcfe8;padding-top:12px;">' +
+              '<div class="field"><label>Học kỳ (có thể sửa)</label><input id="inpTermEdit" value="' + escapeHtml(state.gradePreview.term) + '" placeholder="Ví dụ: 2026-2027 HK2" /></div>' +
+              '<div style="font-size:13px;font-weight:700;margin-bottom:8px;">✅ Hợp lệ: ' + state.gradePreview.validRecords.length + ' dòng · ⚠️ Lỗi: ' + state.gradePreview.errorRows.length + ' · 👤 Chưa có tài khoản (bỏ qua): ' + state.gradePreview.missingAccountRows.length + '</div>' +
+              (state.gradePreview.errorRows.length ? '<div class="alert alert-error">' + state.gradePreview.errorRows.map(function(er) { return escapeHtml(er.sheet + ' dòng ' + er.rowNum + ' (' + er.studentName + '): ' + er.reason); }).join('<br/>') + '</div>' : '') +
+              (state.gradePreview.missingAccountRows.length ? '<div class="alert" style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;">Bỏ qua học sinh chưa có tài khoản: ' + state.gradePreview.missingAccountRows.map(function(m) { return escapeHtml(m.studentId); }).join(', ') + '</div>' : '') +
+              '<button type="button" id="btnSaveGrades" class="btn-pill btn-primary btn-full">Lưu ' + state.gradePreview.validRecords.length + ' dòng điểm & nội dung kiểm tra</button>' +
+            '</div>'
+          ) : '') +
+        '</div>' +
+        (state.autoFeedbackDrafts.length ? (
+          '<div class="card">' +
+            '<h3 style="margin:0 0 6px;color:#be185d;">✨ Nhận xét tự động cần cải thiện theo điểm số</h3>' +
+            '<p style="font-size:12px;color:#7c5268;margin:0 0 10px;">Cô có thể sửa nội dung rồi bấm Submit từng bé hoặc Submit All để đăng lên sổ phụ huynh.</p>' +
+            '<button type="button" id="btnSubmitAllFb" class="btn-pill btn-primary btn-full" style="margin-bottom:12px;">Submit All · Đăng tất cả nhận xét 💌</button>' +
+            state.autoFeedbackDrafts.map(function(dr) {
+              var done = !!state.submittedFeedbackIds[dr.studentId];
+              return '<div class="comment-item" style="margin-bottom:10px;">' +
+                '<div style="font-weight:700;font-size:13px;color:#9d174d;margin-bottom:6px;">' + escapeHtml(dr.studentName) + (done ? ' · ✅ Đã đăng' : '') + '</div>' +
+                '<textarea data-fb-sid="' + escapeHtml(dr.studentId) + '" rows="3" style="width:100%;margin-bottom:6px;">' + escapeHtml(dr.suggestedComment) + '</textarea>' +
+                (done ? '' : '<button type="button" class="btn-pill btn-soft" data-submit-fb="' + escapeHtml(dr.studentId) + '">Submit · Đăng cho bé này</button>') +
+              '</div>';
+            }).join('') +
+          '</div>'
+        ) : '');
+      } else if (state.activeTab === 'comments') {
+        body = '<div class="card">' +
+          '<h3 style="margin:0 0 10px;color:#be185d;">💬 Gửi nhận xét cho phụ huynh</h3>' +
+          '<div class="segmented" style="margin-bottom:14px;">' +
+            '<button type="button" class="seg-btn ' + (state.commentMode === 'single' ? 'active' : '') + '" id="btnCmtModeSingle">✍️ Viết trực tiếp</button>' +
+            '<button type="button" class="seg-btn ' + (state.commentMode === 'excel' ? 'active' : '') + '" id="btnCmtModeExcel">📊 Upload đồng loạt (Excel)</button>' +
+          '</div>' +
+          (state.commentMode === 'single' ? (
+            '<div class="chip-wrap">' + QUICK_TEMPLATES.map(function(t, idx) {
+              return '<button type="button" class="chip-btn" data-tpl="' + idx + '">' + escapeHtml(t) + '</button>';
+            }).join('') + '</div>' +
+            '<div class="field"><label>Nội dung nhận xét</label><textarea id="inpComment" rows="3" placeholder="Viết nhận xét cho bé hoặc bấm câu mẫu ở trên..."></textarea></div>' +
+            '<div class="field"><label>Người nhận</label>' +
+              '<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><input type="checkbox" id="chkAllClass" style="width:auto;min-height:auto;" checked /> Gửi cho cả lớp (' + d.students.length + ' bé)</label>' +
+              '<div id="studentPicker" class="chip-wrap hidden">' + d.students.map(function(s) {
+                return '<button type="button" class="chip-btn" data-pick-sid="' + escapeHtml(s.studentId) + '">' + escapeHtml(s.fullName) + '</button>';
+              }).join('') + '</div>' +
+            '</div>' +
+            '<button type="button" id="btnSendComment" class="btn-pill btn-primary btn-full">Gửi nhận xét 💌</button>'
+          ) : (
+            '<p style="margin:0 0 10px;font-size:13px;color:var(--ink-soft);">Tải file Excel mẫu có sẵn danh sách lớp ' + escapeHtml(d.teacher.classId) + ', điền nhận xét vào cột <strong>Nhận xét cho bé</strong> rồi tải lên. Mỗi phụ huynh chỉ thấy đúng dòng của con mình.</p>' +
+            '<button type="button" id="btnDownloadCmtTpl" class="btn-pill btn-soft btn-full" style="margin-bottom:12px;">⬇️ Tải file Excel mẫu lớp ' + escapeHtml(d.teacher.classId) + ' (.xlsx)</button>' +
+            '<div class="field"><label>Chọn file Excel đã điền nhận xét (.xlsx)</label><input id="inpCmtExcel" type="file" accept=".xlsx,.xls" /></div>' +
+            (state.commentPreview ? (
+              '<div style="margin-top:12px;border-top:1px dashed var(--border);padding-top:12px;">' +
+                '<div style="font-size:13px;font-weight:700;margin-bottom:8px;">✅ Sẵn sàng gửi: ' + state.commentPreview.validRecords.length + ' bé · Bỏ qua trống: ' + state.commentPreview.skippedEmptyCount + ' · Lỗi/Chưa có TK: ' + (state.commentPreview.errorRows.length + state.commentPreview.missingAccountRows.length) + '</div>' +
+                (state.commentPreview.missingAccountRows.length ? '<div class="alert" style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;">Bỏ qua học sinh chưa có tài khoản: ' + state.commentPreview.missingAccountRows.map(function(m) { return escapeHtml(m.studentRef); }).join(', ') + '</div>' : '') +
+                (state.commentPreview.errorRows.length ? '<div class="alert alert-error">' + state.commentPreview.errorRows.map(function(er) { return escapeHtml('Dòng ' + er.rowNum + ' (' + er.studentRef + '): ' + er.reason); }).join('<br/>') + '</div>' : '') +
+                state.commentPreview.validRecords.slice(0, 12).map(function(rec) {
+                  return '<div class="comment-item"><div class="comment-meta">#' + rec.rowNum + ' · ' + escapeHtml(rec.studentName) + ' · ' + escapeHtml(rec.commentDate) + '</div><div style="font-size:13px;margin-top:4px;">' + escapeHtml(rec.content) + '</div></div>';
+                }).join('') +
+                '<button type="button" id="btnSaveCmtBatch" class="btn-pill btn-primary btn-full">Xác nhận gửi ' + state.commentPreview.validRecords.length + ' nhận xét cho từng bé 💌</button>' +
+              '</div>'
+            ) : '')
+          )) +
+        '</div>';
+      } else if (state.activeTab === 'tasks') {
+        body = '<div class="card">' +
+          '<h3 style="margin:0 0 8px;color:#be185d;">📅 Đăng lịch hoạt động & ghi chú deadline</h3>' +
+          '<div class="field"><label>Tên hoạt động / Mốc deadline</label><input id="inpActTitle" placeholder="Ví dụ: Kiểm tra Speaking Unit 7" /></div>' +
+          '<div class="field"><label>Ngày diễn ra / Hạn chót</label><input id="inpActDate" type="date" /></div>' +
+          '<div class="field"><label>Khung giờ</label><input id="inpActTime" value="08:30 – 10:00" /></div>' +
+          '<div class="field"><label>Nhóm hoạt động</label><select id="inpActCat"><option value="hoc_tap">📘 Học tập</option><option value="kiem_tra">✍️ Kiểm tra</option><option value="ngoai_khoa">🌿 Ngoại khóa</option><option value="su_kien">🎉 Sự kiện lớp</option></select></div>' +
+          '<div class="field"><label>Địa điểm</label><input id="inpActLoc" placeholder="Phòng học ' + escapeHtml(d.teacher.classId) + '" /></div>' +
+          '<div class="field"><label>Ghi chú dặn dò phụ huynh</label><textarea id="inpActNote" rows="2" placeholder="Nhắc bé mang dụng cụ hoặc ôn tập..."></textarea></div>' +
+          '<label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:10px;"><input type="checkbox" id="chkActDeadline" style="width:auto;min-height:auto;" checked /> Đánh dấu là mốc deadline sắp tới</label>' +
+          '<button type="button" id="btnCreateAct" class="btn-pill btn-primary btn-full">Đăng lịch hoạt động 📅</button>' +
+        '</div>' +
+        '<div class="card">' +
+          '<h3 style="margin:0 0 8px;color:#be185d;">📝 Đăng nhiệm vụ tuần</h3>' +
+          '<div class="field"><label>Tiêu đề nhiệm vụ</label><input id="inpTaskTitle" placeholder="Ví dụ: Đọc truyện Unit 6" /></div>' +
+          '<div class="field"><label>Chi tiết</label><textarea id="inpTaskDesc" rows="2" placeholder="Hướng dẫn cho con làm tại nhà..."></textarea></div>' +
+          '<div class="field"><label>Hạn nộp</label><input id="inpTaskDue" type="date" /></div>' +
+          '<div class="field"><label>Màu giấy ghi chú</label><select id="inpTaskColor"><option value="pink">Hồng pastel</option><option value="yellow">Vàng nắng</option><option value="mint">Xanh bạc hà</option><option value="sky">Xanh trời</option></select></div>' +
+          '<button type="button" id="btnCreateTask" class="btn-pill btn-primary btn-full">Đăng cho cả lớp 📌</button>' +
+        '</div>' +
+        '<div class="card">' +
+          '<h3 style="margin:0 0 8px;color:#be185d;">📷 Tải ảnh lớp học (tự nén 1280px)</h3>' +
+          '<div class="field"><label>Chú thích ảnh</label><input id="inpPhotoCap" placeholder="Ví dụ: Giờ thực hành khoa học" /></div>' +
+          '<div class="field"><label>Gắn thẻ bé có trong ảnh</label><div class="chip-wrap">' + d.students.map(function(s) {
+            return '<button type="button" class="chip-btn" data-tag-sid="' + escapeHtml(s.studentId) + '">' + escapeHtml(s.fullName) + '</button>';
+          }).join('') + '</div></div>' +
+          '<div class="field"><label>Chọn một hoặc nhiều ảnh</label><input id="inpPhotos" type="file" accept="image/*" multiple /></div>' +
+          '<button type="button" id="btnUploadPhotos" class="btn-pill btn-primary btn-full">Nén & Tải ảnh riêng tư 📷</button>' +
+        '</div>';
+      } else if (state.activeTab === 'calendar') {
+        var calList = d.calendarDocs || [];
+        body = '<div class="card">' +
+          '<h3 style="margin:0 0 8px;color:#be185d;">🗓️ Tải lên Lịch hoạt động Trường hoặc Lớp (PDF / Ảnh)</h3>' +
+          '<p style="font-size:13px;color:#7c5268;margin-top:0;">Lưu tệp riêng tư trong Google Drive và hiển thị trực tiếp cho phụ huynh lớp ' + escapeHtml(d.teacher.classId) + '.</p>' +
+          '<div class="field"><label>Phạm vi áp dụng</label><select id="inpCalScope"><option value="SCHOOL">🏫 Lịch toàn trường</option><option value="CLASS">🎒 Lịch riêng lớp ' + escapeHtml(d.teacher.classId) + '</option></select></div>' +
+          '<div class="field"><label>Tiêu đề lịch hoạt động</label><input id="inpCalTitle" placeholder="Ví dụ: Lịch năm học 2026-2027" /></div>' +
+          '<div class="field"><label>Năm học / Học kỳ</label><input id="inpCalYear" value="2026-2027" /></div>' +
+          '<div class="field"><label>Ghi chú tóm tắt cho phụ huynh</label><textarea id="inpCalNote" rows="2" placeholder="Lịch nghỉ lễ, tuần kiểm tra, ngày hội trường..."></textarea></div>' +
+          '<div class="field"><label>Chọn tệp PDF hoặc Ảnh (.pdf, .png, .jpg, .webp)</label><input id="inpCalFile" type="file" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp" /></div>' +
+          '<button type="button" id="btnUploadCalDoc" class="btn-pill btn-primary btn-full">Đăng lịch lên sổ phụ huynh 🗓️</button>' +
+        '</div>' +
+        '<div class="card">' +
+          '<h3 style="margin:0 0 8px;color:#be185d;">📂 Tài liệu lịch đã đăng (' + calList.length + ')</h3>' +
+          (calList.length === 0 ? '<div style="font-size:13px;color:#7c5268;">Chưa có file lịch nào.</div>' : calList.map(function(doc) {
+            return '<div style="border-top:1px solid #fce7f3;padding:10px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+              '<div><div style="font-weight:700;font-size:14px;">' + (doc.scope === 'SCHOOL' ? '🏫 ' : '🎒 ') + escapeHtml(doc.title) + '</div>' +
+              '<div style="font-size:12px;color:#7c5268;">' + escapeHtml(doc.fileName) + ' · ' + escapeHtml(doc.academicYear || '') + '</div></div>' +
+              '<button type="button" class="btn-pill btn-danger" style="min-height:36px;font-size:12px;padding:6px 10px;" data-del-cal-doc="' + escapeHtml(doc.id) + '">Xóa</button>' +
+            '</div>';
+          }).join('')) +
+        '</div>';
+      } else if (state.activeTab === 'passwords') {
+        body = '<div class="card">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">' +
+            '<h3 style="margin:0;color:#be185d;">🔑 Quản lý Password</h3>' +
+            '<button type="button" id="btnBulkReset" class="btn-pill btn-danger" style="min-height:38px;font-size:12px;padding:6px 12px;">Tạo mới cả lớp</button>' +
+          '</div>' +
+          d.students.map(function(s) {
+            return '<div style="border-top:1px solid #fce7f3;padding:10px 0;">' +
+              '<div style="font-weight:700;">' + escapeHtml(s.fullName) + (s.isLocked ? ' <span style="color:#b91c1c;font-size:12px;">(Đang khóa)</span>' : '') + '</div>' +
+              '<div style="display:flex;gap:8px;margin-top:6px;">' +
+                '<input id="pin_' + escapeHtml(s.studentId) + '" inputmode="numeric" placeholder="Trống = tự tạo 6 số" style="flex:1;min-height:40px;padding:6px 10px;border-radius:12px;border:1.5px solid #fbcfe8;font-family:inherit;" />' +
+                '<button type="button" class="btn-pill btn-soft" style="min-height:40px;font-size:13px;" data-reset-sid="' + escapeHtml(s.studentId) + '">Đặt lại</button>' +
+              '</div>' +
+            '</div>';
+          }).join('') +
+        '</div>';
+      }
+
+      var pinModal = state.oneTimePinModal ? (
+        '<div class="modal-backdrop">' +
+          '<div class="modal-card">' +
+            '<h3 style="margin-top:0;color:#be185d;">🔑 Password mới (chỉ hiện 1 lần)</h3>' +
+            '<p style="font-size:13px;color:#9f1239;">Hệ thống không lưu bản gốc. Cô sao chép ngay để gửi phụ huynh trước khi đóng cửa sổ này nhé!</p>' +
+            state.oneTimePinModal.map(function(item) {
+              return '<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #fce7f3;">' +
+                '<span>' + escapeHtml(item.fullName) + '</span>' +
+                '<strong style="font-family:monospace;font-size:16px;color:#be185d;">' + escapeHtml(item.oneTimePin) + '</strong>' +
+              '</div>';
+            }).join('') +
+            '<button type="button" id="btnClosePinModal" class="btn-pill btn-primary btn-full" style="margin-top:14px;">Tôi đã lưu lại · Đóng</button>' +
+          '</div>' +
+        '</div>'
+      ) : '';
+
+      var nav = '' +
+        '<nav class="bottom-nav">' +
+          '<button type="button" class="nav-btn ' + (state.activeTab === 'grades' ? 'active' : '') + '" data-tab="grades"><span>📊</span>Điểm</button>' +
+          '<button type="button" class="nav-btn ' + (state.activeTab === 'comments' ? 'active' : '') + '" data-tab="comments"><span>💬</span>Nhận xét</button>' +
+          '<button type="button" class="nav-btn ' + (state.activeTab === 'calendar' ? 'active' : '') + '" data-tab="calendar"><span>🗓️</span>Lịch trường</button>' +
+          '<button type="button" class="nav-btn ' + (state.activeTab === 'tasks' ? 'active' : '') + '" data-tab="tasks"><span>📅</span>NV & Ảnh</button>' +
+          '<button type="button" class="nav-btn ' + (state.activeTab === 'passwords' ? 'active' : '') + '" data-tab="passwords"><span>🔑</span>Password</button>' +
+        '</nav>';
+
+      return header + body + pinModal + nav;
+    }
+
+    function bindTeacherEvents() {
+      var btnOut = document.getElementById('btnLogout');
+      if (btnOut) btnOut.onclick = logout;
+
+      document.querySelectorAll('[data-tab]').forEach(function(el) {
+        el.onclick = function() {
+          state.activeTab = el.getAttribute('data-tab');
+          state.errorMsg = ''; state.okMsg = '';
+          render();
+        };
+      });
+
+      var inpExcel = document.getElementById('inpExcel');
+      if (inpExcel) {
+        inpExcel.onchange = function(ev) {
+          var file = ev.target.files[0];
+          if (!file) return;
+          var reader = new FileReader();
+          reader.onload = function(e) {
+            state.gradePreview = parseSchoolWorkbook(e.target.result, file.name);
+            state.autoFeedbackDrafts = buildAutoFeedbackGas(state.gradePreview.validRecords, state.gradePreview.term);
+            state.submittedFeedbackIds = {};
+            state.errorMsg = ''; state.okMsg = '';
+            render();
+          };
+          reader.readAsArrayBuffer(file);
+        };
+      }
+
+      var btnSaveGrades = document.getElementById('btnSaveGrades');
+      if (btnSaveGrades) {
+        btnSaveGrades.onclick = function() {
+          var termVal = document.getElementById('inpTermEdit').value.trim();
+          callGas('saveGradesBatch', state.sessionToken, {
+            term: termVal,
+            records: state.gradePreview.validRecords
+          }).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.okMsg = res.message;
+            state.autoFeedbackDrafts = buildAutoFeedbackGas(state.gradePreview.validRecords, termVal);
+            state.gradePreview = null;
+            render();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      }
+
+      document.querySelectorAll('[data-submit-fb]').forEach(function(btn) {
+        btn.onclick = function() {
+          var sid = btn.getAttribute('data-submit-fb');
+          var ta = document.querySelector('[data-fb-sid="' + sid + '"]');
+          var content = ta ? ta.value.trim() : '';
+          callGas('addComment', state.sessionToken, {
+            content: content,
+            targetType: 'SELECTED',
+            studentIds: [sid]
+          }).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.submittedFeedbackIds[sid] = true;
+            state.okMsg = 'Đã đăng nhận xét học tập cho bé! 💌';
+            render();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      });
+
+      var btnSubmitAllFb = document.getElementById('btnSubmitAllFb');
+      if (btnSubmitAllFb) {
+        btnSubmitAllFb.onclick = function() {
+          var items = [];
+          state.autoFeedbackDrafts.forEach(function(dr) {
+            if (state.submittedFeedbackIds[dr.studentId]) return;
+            var ta = document.querySelector('[data-fb-sid="' + dr.studentId + '"]');
+            var txt = ta ? ta.value.trim() : dr.suggestedComment;
+            if (txt) items.push({ studentId: dr.studentId, content: txt });
+          });
+          if (!items.length) return;
+          callGas('addCommentsBatch', state.sessionToken, items).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            items.forEach(function(it) { state.submittedFeedbackIds[it.studentId] = true; });
+            state.okMsg = res.message;
+            render();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      }
+
+      document.querySelectorAll('[data-tpl]').forEach(function(btn) {
+        btn.onclick = function() {
+          var area = document.getElementById('inpComment');
+          var text = QUICK_TEMPLATES[Number(btn.getAttribute('data-tpl'))];
+          area.value = area.value ? area.value + ' ' + text : text;
+        };
+      });
+
+      var chkAll = document.getElementById('chkAllClass');
+      if (chkAll) {
+        chkAll.onchange = function() {
+          document.getElementById('studentPicker').classList.toggle('hidden', chkAll.checked);
+        };
+      }
+
+      document.querySelectorAll('[data-pick-sid], [data-tag-sid]').forEach(function(btn) {
+        btn.onclick = function() { btn.classList.toggle('selected'); };
+      });
+
+      var btnCmtModeSingle = document.getElementById('btnCmtModeSingle');
+      if (btnCmtModeSingle) btnCmtModeSingle.onclick = function() { state.commentMode = 'single'; render(); };
+      var btnCmtModeExcel = document.getElementById('btnCmtModeExcel');
+      if (btnCmtModeExcel) btnCmtModeExcel.onclick = function() { state.commentMode = 'excel'; render(); };
+
+      var btnDownloadCmtTpl = document.getElementById('btnDownloadCmtTpl');
+      if (btnDownloadCmtTpl) {
+        btnDownloadCmtTpl.onclick = function() {
+          downloadCommentTemplateExcel(state.teacherData.teacher.classId, state.teacherData.students);
+          state.okMsg = 'Đã tải file mẫu nhận xét cho lớp ' + state.teacherData.teacher.classId + '!';
+          render();
+        };
+      }
+
+      var inpCmtExcel = document.getElementById('inpCmtExcel');
+      if (inpCmtExcel) {
+        inpCmtExcel.onchange = function(ev) {
+          var file = ev.target.files[0];
+          if (!file) return;
+          var reader = new FileReader();
+          reader.onload = function(e) {
+            state.commentPreview = parseCommentWorkbookGas(e.target.result, file.name);
+            render();
+          };
+          reader.readAsArrayBuffer(file);
+        };
+      }
+
+      var btnSaveCmtBatch = document.getElementById('btnSaveCmtBatch');
+      if (btnSaveCmtBatch) {
+        btnSaveCmtBatch.onclick = function() {
+          if (!state.commentPreview || !state.commentPreview.validRecords.length) return;
+          callGas('addCommentsBatch', state.sessionToken, state.commentPreview.validRecords.map(function(r) {
+            return { studentId: r.studentId, content: r.content, commentDate: r.commentDate };
+          })).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.okMsg = res.message;
+            state.commentPreview = null;
+            render();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      }
+
+      var btnSendCmt = document.getElementById('btnSendComment');
+      if (btnSendCmt) {
+        btnSendCmt.onclick = function() {
+          var isAll = document.getElementById('chkAllClass').checked;
+          var picked = [];
+          document.querySelectorAll('[data-pick-sid].selected').forEach(function(b) {
+            picked.push(b.getAttribute('data-pick-sid'));
+          });
+          callGas('addComment', state.sessionToken, {
+            content: document.getElementById('inpComment').value,
+            targetType: isAll ? 'ALL' : 'SELECTED',
+            studentIds: picked
+          }).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.okMsg = 'Đã gửi nhận xét thành công! 💌';
+            render();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      }
+
+      var inpTeacherStart = document.getElementById('inpTeacherStart');
+      if (inpTeacherStart) {
+        inpTeacherStart.onchange = function() {
+          if (inpTeacherStart.value) { state.calendarStartDate = inpTeacherStart.value; render(); }
+        };
+      }
+
+      document.querySelectorAll('[data-t-term]').forEach(function(btn) {
+        btn.onclick = function() {
+          state.teacherScheduleTerm = Number(btn.getAttribute('data-t-term')) || 1;
+          render();
+        };
+      });
+
+      var btnSaveSchoolStart = document.getElementById('btnSaveSchoolStart');
+      if (btnSaveSchoolStart) {
+        btnSaveSchoolStart.onclick = function() {
+          callGas('setSchoolYearStart', state.sessionToken, state.calendarStartDate).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.okMsg = res.message;
+            render();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      }
+
+      var btnCreateAct = document.getElementById('btnCreateAct');
+      if (btnCreateAct) {
+        btnCreateAct.onclick = function() {
+          callGas('createActivity', state.sessionToken, {
+            title: document.getElementById('inpActTitle').value,
+            eventDate: document.getElementById('inpActDate').value,
+            timeLabel: document.getElementById('inpActTime').value,
+            category: document.getElementById('inpActCat').value,
+            location: document.getElementById('inpActLoc').value,
+            note: document.getElementById('inpActNote').value,
+            isDeadline: document.getElementById('chkActDeadline').checked
+          }).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.okMsg = 'Đã đăng lịch hoạt động & cập nhật ghi chú deadline cho cả lớp! 📅';
+            loadTeacherData();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      }
+
+      var btnCreateTask = document.getElementById('btnCreateTask');
+      if (btnCreateTask) {
+        btnCreateTask.onclick = function() {
+          callGas('createTask', state.sessionToken, {
+            title: document.getElementById('inpTaskTitle').value,
+            description: document.getElementById('inpTaskDesc').value,
+            dueDate: document.getElementById('inpTaskDue').value,
+            noteColor: document.getElementById('inpTaskColor').value
+          }).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.okMsg = 'Đã đăng nhiệm vụ tuần cho cả lớp! 📌';
+            loadTeacherData();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      }
+
+      var btnUploadPhotos = document.getElementById('btnUploadPhotos');
+      if (btnUploadPhotos) {
+        btnUploadPhotos.onclick = function() {
+          var files = Array.prototype.slice.call(document.getElementById('inpPhotos').files || []);
+          var tagged = [];
+          document.querySelectorAll('[data-tag-sid].selected').forEach(function(b) {
+            tagged.push(b.getAttribute('data-tag-sid'));
+          });
+          Promise.all(files.map(compressImageTo1280)).then(function(compressed) {
+            return callGas('uploadPhotosBatch', state.sessionToken, {
+              caption: document.getElementById('inpPhotoCap').value,
+              taggedStudentIds: tagged,
+              images: compressed
+            });
+          }).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.okMsg = 'Đã nén và tải lên ' + res.photos.length + ' ảnh riêng tư!';
+            loadTeacherData();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      }
+
+      document.querySelectorAll('[data-reset-sid]').forEach(function(btn) {
+        btn.onclick = function() {
+          var sid = btn.getAttribute('data-reset-sid');
+          var customPin = document.getElementById('pin_' + sid).value;
+          callGas('resetStudentPassword', state.sessionToken, sid, customPin).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.oneTimePinModal = [{ fullName: res.fullName, oneTimePin: res.oneTimePin }];
+            loadTeacherData();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      });
+
+      var btnBulk = document.getElementById('btnBulkReset');
+      if (btnBulk) {
+        btnBulk.onclick = function() {
+          var ok = window.confirm('Cô có chắc muốn tạo mới Password cho TẤT CẢ học sinh trong lớp không? Password cũ sẽ không còn dùng được.');
+          if (!ok) return;
+          callGas('bulkResetClassPasswords', state.sessionToken, 'XAC NHAN').then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.oneTimePinModal = res.results;
+            loadTeacherData();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      }
+
+      var btnUploadCalDoc = document.getElementById('btnUploadCalDoc');
+      if (btnUploadCalDoc) {
+        btnUploadCalDoc.onclick = function() {
+          var fileInp = document.getElementById('inpCalFile');
+          var file = fileInp && fileInp.files && fileInp.files[0];
+          if (!file) { state.errorMsg = 'Vui lòng chọn tệp PDF hoặc ảnh lịch.'; render(); return; }
+          var reader = new FileReader();
+          reader.onload = function(ev) {
+            callGas('uploadCalendarDocument', state.sessionToken, {
+              scope: document.getElementById('inpCalScope').value,
+              title: document.getElementById('inpCalTitle').value,
+              academicYear: document.getElementById('inpCalYear').value,
+              note: document.getElementById('inpCalNote').value,
+              fileName: file.name,
+              mimeType: file.type,
+              dataUrl: ev.target.result
+            }).then(function(res) {
+              if (!res.ok) { state.errorMsg = res.message; render(); return; }
+              state.okMsg = res.message || 'Đã đăng lịch thành công!';
+              loadTeacherData();
+            }).catch(function(err) { state.errorMsg = err.message; render(); });
+          };
+          reader.readAsDataURL(file);
+        };
+      }
+
+      document.querySelectorAll('[data-del-cal-doc]').forEach(function(btn) {
+        btn.onclick = function() {
+          var docId = btn.getAttribute('data-del-cal-doc');
+          callGas('deleteCalendarDocument', state.sessionToken, docId).then(function(res) {
+            if (!res.ok) { state.errorMsg = res.message; render(); return; }
+            state.okMsg = res.message || 'Đã xóa tài liệu lịch.';
+            loadTeacherData();
+          }).catch(function(err) { state.errorMsg = err.message; render(); });
+        };
+      });
+
+      var btnClosePin = document.getElementById('btnClosePinModal');
+      if (btnClosePin) {
+        btnClosePin.onclick = function() { state.oneTimePinModal = null; render(); };
+      }
+    }
+
+    function logout() {
+      var tok = state.sessionToken;
+      state.sessionToken = null;
+      state.role = null;
+      state.parentData = null;
+      state.teacherData = null;
+      state.photoCache = {};
+      state.errorMsg = '';
+      state.okMsg = '';
+      callGas('logoutSession', tok).catch(function() {});
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>

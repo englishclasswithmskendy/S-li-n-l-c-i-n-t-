@@ -1,0 +1,6 @@
+{
+  "name": "Ms Phụng · Sổ liên lạc điện tử",
+  "description": "Ứng dụng Sổ liên lạc điện tử thân thiện dành cho phụ huynh và giáo viên (kèm trọn bộ mã nguồn Google Apps Script, PWA wrapper và file Excel mẫu).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
