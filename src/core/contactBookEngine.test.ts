@@ -14,11 +14,25 @@ import {
   SCHOOL_YEAR_2026_2027_MILESTONES,
 } from './calendarLibrary';
 import {
+  buildSampleBulkAccountsWorkbookBuffer,
+  parseBulkAccountsWorkbookBuffer,
+  parseBulkRoleValue,
+} from './accountBulkParser';
+import {
   buildUpcomingDeadlines,
   ContactBookEngine,
   createSeededDemoEngine,
   formatDueCountdown,
+  OWNER_CANONICAL_USERNAME,
 } from './contactBookEngine';
+import {
+  DEFAULT_ACCOUNTS_DRIVE_FOLDER_ID,
+  DEFAULT_ACCOUNTS_DRIVE_FOLDER_URL,
+  DEFAULT_ACCOUNTS_SHEET_TITLE,
+  extractDriveFolderId,
+  extractSpreadsheetId,
+  formatAccountsForSheetValues,
+} from './googleWorkspace';
 import * as XLSX from 'xlsx';
 import {
   buildCommentTemplateWorkbookBuffer,
@@ -667,6 +681,12 @@ function createGasSandbox(allowUi: boolean) {
         }
         return this;
       },
+      setValue(val: unknown) {
+        const ri = row - 1;
+        while (data.length <= ri) data.push([]);
+        data[ri][col - 1] = val;
+        return this;
+      },
       setFontWeight() { return this; },
       setBackground() { return this; },
       clearContent() {
@@ -1026,10 +1046,10 @@ test('Real deliverables/apps-script/Code.gs passes end-to-end GAS server & secur
   assert.throws(() => webEnv.api.createTeacherAccount(), /menu trong Google Sheets/);
   assert.throws(() => webEnv.api.resetTeacherPassword(), /menu trong Google Sheets/);
 
-  // 2. Sheets UI context initializes all 11 sheets & creates hashed student accounts while clearing plaintext passwords!
+  // 2. Sheets UI context initializes all 13 sheets & creates hashed student accounts while clearing plaintext passwords!
   const env = createGasSandbox(true);
   env.api.initSheets();
-  assert.equal(env.sheetsMap.size, 11);
+  assert.equal(env.sheetsMap.size, 13);
 
   const roster = env.sheetsMap.get('DanhSach')!;
   roster.push(['5I3', 'minhanh.5i3', 'Nguyễn Minh Anh (Annie)', '482915']);
@@ -1219,17 +1239,17 @@ test('Real deliverables/apps-script/Code.gs passes end-to-end GAS server & secur
   assert.throws(() => env.api.deleteWeeklyStudyPlan(loginA.token, gasPlanRes.id), /không có quyền/);
   assert.throws(() => env.api.getStudentDashboardForTeacher(loginA.token, 'baoanh.5i3'), /không có quyền/);
   assert.throws(() => env.api.resetClassSection(loginA.token, 'comments'), /không có quyền/);
-  assert.throws(() => env.api.resetAllClassData(loginA.token, { mode: 'all', confirmPhrase: 'XOA TOAN BO' }), /không có quyền/);
+  assert.throws(() => env.api.resetAllClassData(loginA.token, { mode: 'all', password: 'NewSecret2026' }), /không có quyền/);
 
-  // Test Code.gs section reset (comments) & full wipe (content_only + all) while keeping teacher alive
+  // Test Code.gs section reset (comments) & password-verified full wipe (content_only + all) while keeping teacher alive
   const gasResetCmt = env.api.resetClassSection(tRes.token, 'comments') as { ok: boolean; deletedCount: number };
   assert.equal(gasResetCmt.ok, true);
   assert.equal(gasResetCmt.deletedCount, 2);
 
-  const gasWrongPhrase = env.api.resetAllClassData(tRes.token, { mode: 'all', confirmPhrase: 'WRONG' }) as { ok: boolean };
-  assert.equal(gasWrongPhrase.ok, false);
+  const gasWrongPwd = env.api.resetAllClassData(tRes.token, { mode: 'all', password: 'WrongPassword!' }) as { ok: boolean };
+  assert.equal(gasWrongPwd.ok, false);
 
-  const gasResetContent = env.api.resetAllClassData(tRes.token, { mode: 'content_only', confirmPhrase: 'XAC NHAN' }) as {
+  const gasResetContent = env.api.resetAllClassData(tRes.token, { mode: 'content_only', password: 'NewSecret2026' }) as {
     ok: boolean;
     deletedSummary: { grades: number; studyPlans: number; activities: number; calendarDocs: number; photos: number; students: number };
   };
@@ -1238,7 +1258,7 @@ test('Real deliverables/apps-script/Code.gs passes end-to-end GAS server & secur
   assert.ok(gasResetContent.deletedSummary.grades >= 1);
   assert.ok(gasResetContent.deletedSummary.studyPlans >= 1);
 
-  const gasResetAll = env.api.resetAllClassData(tRes.token, { mode: 'all', confirmPhrase: 'XÓA TOÀN BỘ' }) as {
+  const gasResetAll = env.api.resetAllClassData(tRes.token, { mode: 'all', password: 'NewSecret2026' }) as {
     ok: boolean;
     deletedSummary: { students: number };
   };
@@ -1265,7 +1285,7 @@ test('Teacher section-by-section reset, content-only reset, and full class delet
   // Parent CANNOT invoke resetClassSection or resetAllClassData
   assert.throws(() => engine1.resetClassSection(p1.token, 'grades'), /không có quyền/);
   assert.throws(
-    () => engine1.resetAllClassData(p1.token, { mode: 'all', confirmPhrase: 'XOA TOAN BO' }),
+    () => engine1.resetAllClassData(p1.token, { mode: 'all', password: 'MsPhung2026!' }),
     /không có quyền/
   );
 
@@ -1321,10 +1341,12 @@ test('Teacher section-by-section reset, content-only reset, and full class delet
   assert.equal(t2.ok, true);
   engine2.changeTeacherPassword(t2.token, 'GV5I399', 'MsPhung2026!');
 
-  const badConfirm = engine2.resetAllClassData(t2.token, { mode: 'content_only', confirmPhrase: 'SAI' });
+  const badConfirm = engine2.resetAllClassData(t2.token, { mode: 'content_only', password: 'WrongPassword!' });
   assert.equal(badConfirm.ok, false);
+  const emptyConfirm = engine2.resetAllClassData(t2.token, { mode: 'content_only', password: '' });
+  assert.equal(emptyConfirm.ok, false);
 
-  const rContent = engine2.resetAllClassData(t2.token, { mode: 'content_only', confirmPhrase: 'xác nhận' });
+  const rContent = engine2.resetAllClassData(t2.token, { mode: 'content_only', password: 'MsPhung2026!' });
   assert.equal(rContent.ok, true);
   assert.equal(rContent.deletedSummary?.students, 0);
   assert.ok((rContent.deletedSummary?.totalDeleted || 0) > 0);
@@ -1347,10 +1369,10 @@ test('Teacher section-by-section reset, content-only reset, and full class delet
   engine2.setSchoolYearStart(t2.token, '2026-08-24');
   assert.equal(engine2.getTeacherBootstrap(t2.token).schoolYearStart, '2026-08-24');
 
-  const badAll = engine2.resetAllClassData(t2.token, { mode: 'all', confirmPhrase: 'XAC NHAN' });
+  const badAll = engine2.resetAllClassData(t2.token, { mode: 'all', password: 'NotMyPassword' });
   assert.equal(badAll.ok, false);
 
-  const rAll = engine2.resetAllClassData(t2.token, { mode: 'all', confirmPhrase: 'XOA TOAN BO' });
+  const rAll = engine2.resetAllClassData(t2.token, { mode: 'all', password: 'MsPhung2026!' });
   assert.equal(rAll.ok, true);
   assert.ok((rAll.deletedSummary?.students || 0) > 0);
 
@@ -1383,4 +1405,609 @@ test('Teacher section-by-section reset, content-only reset, and full class delet
   assert.equal(engine2.getTeacherBootstrap(t2.token).students.length, 1);
   assert.equal(engine2.getTeacherBootstrap(t2.token).gradeCount, 1);
 });
+
+test('Owner vs TEACHER_ADMIN RBAC, row-level deletes, deadlines reset, and admin account management', () => {
+  const engine = createSeededDemoEngine();
+
+  // Seeded Owner (Cô Phụng) & Admin (Cô Lan Anh)
+  const ownerLogin = engine.loginTeacher('5I3', 'msphung', 'GV5I399');
+  assert.equal(ownerLogin.ok, true);
+  assert.equal(ownerLogin.user.adminRole, 'OWNER');
+  engine.changeTeacherPassword(ownerLogin.token, 'GV5I399', 'MsPhung2026!');
+
+  const adminLogin = engine.loginTeacher('5I3', 'trogiang', 'Admin5I3!');
+  assert.equal(adminLogin.ok, true);
+  assert.equal(adminLogin.mustChangePassword, false);
+  assert.equal(adminLogin.user.adminRole, 'TEACHER_ADMIN');
+
+  const bootBefore = engine.getTeacherBootstrap(adminLogin.token);
+  assert.equal(bootBefore.teacher.adminRole, 'TEACHER_ADMIN');
+  assert.equal(bootBefore.admins.length, 2);
+
+  // 1. TEACHER_ADMIN CAN delete individual rows (comment, grade row, photo, study plan lesson)
+  const firstCommentId = bootBefore.comments[0].id;
+  assert.equal(engine.deleteComment(adminLogin.token, firstCommentId).ok, true);
+  assert.equal(
+    engine.getTeacherBootstrap(adminLogin.token).comments.length,
+    bootBefore.comments.length - 1
+  );
+
+  const firstGradeKey = bootBefore.grades[0].recordKey;
+  assert.equal(engine.deleteGradeRecord(adminLogin.token, firstGradeKey).ok, true);
+  assert.equal(
+    engine.getTeacherBootstrap(adminLogin.token).gradeCount,
+    bootBefore.gradeCount - 1
+  );
+
+  const firstPhotoId = bootBefore.photos[0].id;
+  assert.equal(engine.deletePhoto(adminLogin.token, firstPhotoId).ok, true);
+  assert.equal(
+    engine.getTeacherBootstrap(adminLogin.token).photos.length,
+    bootBefore.photos.length - 1
+  );
+
+  const planWithLesson = bootBefore.studyPlans.find((p) =>
+    p.days.some((d) => d.lessons.length > 0)
+  )!;
+  const dayWithLesson = planWithLesson.days.find((d) => d.lessons.length > 0)!;
+  const lessonsBefore = dayWithLesson.lessons.length;
+  assert.equal(
+    engine.deleteStudyPlanLesson(adminLogin.token, {
+      planId: planWithLesson.id,
+      dayOfWeek: dayWithLesson.dayOfWeek,
+      lessonId: dayWithLesson.lessons[0].id,
+    }).ok,
+    true
+  );
+  const updatedPlan = engine
+    .getTeacherBootstrap(adminLogin.token)
+    .studyPlans.find((p) => p.id === planWithLesson.id)!;
+  const updatedDay = updatedPlan.days.find((d) => d.dayOfWeek === dayWithLesson.dayOfWeek)!;
+  assert.equal(updatedDay.lessons.length, lessonsBefore - 1);
+
+  // 2. TEACHER_ADMIN CANNOT perform Owner-only bulk resets, full wipes, student deletes, or admin management
+  assert.throws(
+    () => engine.resetClassSection(adminLogin.token, 'comments'),
+    /Chỉ tài khoản Owner/
+  );
+  assert.throws(
+    () => engine.resetClassSection(adminLogin.token, 'deadlines'),
+    /Chỉ tài khoản Owner/
+  );
+  assert.throws(
+    () => engine.resetAllClassData(adminLogin.token, { mode: 'content_only', password: 'Admin5I3!' }),
+    /Chỉ tài khoản Owner/
+  );
+  assert.throws(
+    () => engine.resetAllClassData(adminLogin.token, { mode: 'all', password: 'Admin5I3!' }),
+    /Chỉ tài khoản Owner/
+  );
+  assert.throws(() => engine.deleteStudent(adminLogin.token, 'minhanh.5i3'), /Chỉ tài khoản Owner/);
+  assert.throws(
+    () =>
+      engine.createAdminAccount(adminLogin.token, {
+        username: 'hacker',
+        displayName: 'Hacker',
+        adminRole: 'OWNER',
+        tempPassword: 'Password123',
+      }),
+    /Chỉ tài khoản Owner/
+  );
+  assert.throws(
+    () => engine.updateAdminRole(adminLogin.token, { username: 'trogiang', adminRole: 'OWNER' }),
+    /Chỉ tài khoản Owner/
+  );
+  assert.throws(() => engine.deleteAdminAccount(adminLogin.token, 'msphung'), /Chỉ tài khoản Owner/);
+
+  // 3. OWNER CAN reset 'deadlines' (clears tasks & deadline-flagged activities, preserves non-deadline activities)
+  engine.createActivity(ownerLogin.token, {
+    title: 'Sinh hoạt ngoại khóa không deadline',
+    eventDate: '2026-12-20',
+    timeLabel: '14:00 – 16:00',
+    category: 'ngoai_khoa',
+    location: 'Sân trường',
+    note: 'Không có deadline',
+    isDeadline: false,
+  });
+  const dlReset = engine.resetClassSection(ownerLogin.token, 'deadlines');
+  assert.equal(dlReset.ok, true);
+  assert.ok((dlReset.deletedCount || 0) > 0);
+  const bootAfterDl = engine.getTeacherBootstrap(ownerLogin.token);
+  assert.equal(bootAfterDl.tasks.length, 0);
+  assert.equal(bootAfterDl.activities.some((a) => a.isDeadline), false);
+  assert.equal(
+    bootAfterDl.activities.some((a) => a.title === 'Sinh hoạt ngoại khóa không deadline'),
+    true
+  );
+
+  // 4. OWNER CAN delete a single student (revokes ONLY that student's session)
+  const pMinhAnh = engine.loginParent('5I3', 'Annie', '482915');
+  const pBaoAnh = engine.loginParent('5I3', 'Tran Bao Anh', '739204');
+  assert.equal(pMinhAnh.ok, true);
+  assert.equal(pBaoAnh.ok, true);
+
+  const delStudent = engine.deleteStudent(ownerLogin.token, 'minhanh.5i3');
+  assert.equal(delStudent.ok, true);
+  assert.throws(() => engine.getParentDashboard(pMinhAnh.token), /hết hạn/);
+  assert.equal(engine.getParentDashboard(pBaoAnh.token).ok, true);
+  assert.equal(
+    engine.getTeacherBootstrap(ownerLogin.token).students.some((s) => s.studentId === 'minhanh.5i3'),
+    false
+  );
+
+  // 5. OWNER admin account CRUD + last-Owner & self-delete protection
+  const demoteLast = engine.updateAdminRole(ownerLogin.token, {
+    username: 'msphung',
+    adminRole: 'TEACHER_ADMIN',
+  });
+  assert.equal(demoteLast.ok, false);
+  assert.equal(engine.deleteAdminAccount(ownerLogin.token, 'msphung').ok, false);
+
+  const createdAdmin = engine.createAdminAccount(ownerLogin.token, {
+    username: 'gv.minhchau',
+    displayName: 'Cô Minh Châu',
+    adminRole: 'TEACHER_ADMIN',
+    tempPassword: 'Chau2026!',
+  });
+  assert.equal(createdAdmin.ok, true);
+
+  // Promote trogiang to OWNER -> trogiang can now reset sections; demote back -> blocked again!
+  assert.equal(
+    engine.updateAdminRole(ownerLogin.token, { username: 'trogiang', adminRole: 'OWNER' }).ok,
+    true
+  );
+  assert.equal(engine.resetClassSection(adminLogin.token, 'activities').ok, true);
+  assert.equal(
+    engine.updateAdminRole(ownerLogin.token, { username: 'trogiang', adminRole: 'TEACHER_ADMIN' }).ok,
+    true
+  );
+  assert.throws(
+    () => engine.resetClassSection(adminLogin.token, 'activities'),
+    /Chỉ tài khoản Owner/
+  );
+
+  // Delete newly created admin & confirm their session is revoked
+  const newAdminLogin = engine.loginTeacher('5I3', 'gv.minhchau', 'Chau2026!');
+  assert.equal(newAdminLogin.ok, true);
+  assert.equal(engine.deleteAdminAccount(ownerLogin.token, 'gv.minhchau').ok, true);
+  assert.throws(() => engine.getTeacherBootstrap(newAdminLogin.token), /hết hạn/);
+});
+
+test('Code.gs VM enforces Owner vs TEACHER_ADMIN RBAC and supports row deletes & admin CRUD', () => {
+  const env = createGasSandbox(true);
+  env.api.initSheets();
+
+  const roster = env.sheetsMap.get('DanhSach')!;
+  roster.push(['5I3', 'minhanh.5i3', 'Nguyễn Minh Anh (Annie)', '482915']);
+  roster.push(['5I3', 'baoanh.5i3', 'Trần Bảo Anh (Annie)', '739204']);
+  env.api.createStudentsFromRoster();
+
+  const teachers = env.sheetsMap.get('Teachers')!;
+  const salt = 'ownersalt1234';
+  const hash = env.api.hashPassword_('OwnerPass1!', salt);
+  teachers.push(['5I3', 'msphung', 'Cô Phụng', hash, salt, false, 0, '', new Date().toISOString(), 'OWNER']);
+
+  const ownerRes = env.api.loginTeacher('5I3', 'msphung', 'OwnerPass1!') as {
+    ok: boolean;
+    token: string;
+    user: { adminRole: string };
+  };
+  assert.equal(ownerRes.ok, true);
+  assert.equal(ownerRes.user.adminRole, 'OWNER');
+
+  // Owner creates a TEACHER_ADMIN in Code.gs
+  const mkAdmin = env.api.createAdminAccount(ownerRes.token, {
+    username: 'trogiang',
+    displayName: 'Cô Lan Anh',
+    adminRole: 'TEACHER_ADMIN',
+    tempPassword: 'AdminPass1!',
+  }) as { ok: boolean };
+  assert.equal(mkAdmin.ok, true);
+
+  const adminRes = env.api.loginTeacher('5I3', 'trogiang', 'AdminPass1!') as {
+    ok: boolean;
+    token: string;
+    user: { adminRole: string };
+  };
+  assert.equal(adminRes.ok, true);
+  assert.equal(adminRes.user.adminRole, 'TEACHER_ADMIN');
+
+  // Admin creates & deletes a single comment row
+  const cmt = env.api.addComment(adminRes.token, {
+    content: 'Nhận xét thử xóa lẻ',
+    targetType: 'ALL',
+    studentIds: [],
+  }) as { ok: boolean; comment: { id: string } };
+  assert.equal(cmt.ok, true);
+  const delCmt = env.api.deleteComment(adminRes.token, cmt.comment.id) as { ok: boolean };
+  assert.equal(delCmt.ok, true);
+
+  // Admin CANNOT call Owner-only functions in Code.gs
+  assert.throws(() => env.api.resetClassSection(adminRes.token, 'deadlines'), /Chỉ tài khoản Owner/);
+  assert.throws(
+    () => env.api.resetAllClassData(adminRes.token, { mode: 'all', password: 'AdminPass1!' }),
+    /Chỉ tài khoản Owner/
+  );
+  assert.throws(() => env.api.deleteStudent(adminRes.token, 'minhanh.5i3'), /Chỉ tài khoản Owner/);
+  assert.throws(
+    () => env.api.updateAdminRole(adminRes.token, { username: 'trogiang', adminRole: 'OWNER' }),
+    /Chỉ tài khoản Owner/
+  );
+  assert.throws(() => env.api.deleteAdminAccount(adminRes.token, 'msphung'), /Chỉ tài khoản Owner/);
+
+  // Owner deletes a student, resets deadlines, updates role, and deletes admin in Code.gs
+  env.api.createTask(ownerRes.token, {
+    title: 'Bài tập hạn ngày mai',
+    description: 'Làm trang 12',
+    dueDate: '2026-12-10',
+    noteColor: 'pink',
+  });
+  const dlReset = env.api.resetClassSection(ownerRes.token, 'deadlines') as { ok: boolean; deletedCount: number };
+  assert.equal(dlReset.ok, true);
+  assert.equal(dlReset.deletedCount, 1);
+
+  const delStu = env.api.deleteStudent(ownerRes.token, 'minhanh.5i3') as { ok: boolean };
+  assert.equal(delStu.ok, true);
+  assert.equal(
+    (env.api.getTeacherBootstrap(ownerRes.token) as { students: unknown[] }).students.length,
+    1
+  );
+
+  const delAdmin = env.api.deleteAdminAccount(ownerRes.token, 'trogiang') as { ok: boolean };
+  assert.equal(delAdmin.ok, true);
+  assert.throws(() => env.api.getTeacherBootstrap(adminRes.token), /hết hạn/);
+});
+
+test('Multi-class creation, switching, equal teacher permissions, identical student views, and strict class isolation', () => {
+  const engine = createSeededDemoEngine();
+  const ownerLogin = engine.loginTeacher('5I3', 'msphung', 'GV5I399');
+  assert.equal(ownerLogin.ok, true);
+  engine.changeTeacherPassword(ownerLogin.token, 'GV5I399', 'MsPhung2026!');
+
+  const adminLogin = engine.loginTeacher('5I3', 'trogiang', 'Admin5I3!');
+  assert.equal(adminLogin.ok, true);
+
+  // TEACHER_ADMIN cannot create new classes
+  assert.throws(
+    () => engine.createClass(adminLogin.token, { classId: '5I4', className: 'Lớp 5I4' }),
+    /Chỉ tài khoản Owner/
+  );
+
+  // OWNER creates class 5I4 with copied school calendar and auto-switch
+  const mkClass = engine.createClass(ownerLogin.token, {
+    classId: '5I4',
+    className: 'Lớp 5I4 · Quốc tế',
+    copySchoolCalendar: true,
+    switchToNewClass: true,
+  });
+  assert.equal(mkClass.ok, true);
+  assert.equal(mkClass.classInfo?.classId, '5I4');
+  assert.equal(mkClass.classInfo?.adminRole, 'OWNER');
+
+  // Available classes now lists both 5I3 and 5I4
+  const classIds = engine.listAvailableClassIds();
+  assert.ok(classIds.includes('5I3'));
+  assert.ok(classIds.includes('5I4'));
+
+  // Session automatically switched to 5I4 with full OWNER rights & copied SCHOOL calendar doc
+  const boot5I4 = engine.getTeacherBootstrap(ownerLogin.token);
+  assert.equal(boot5I4.teacher.classId, '5I4');
+  assert.equal(boot5I4.teacher.adminRole, 'OWNER');
+  assert.equal(boot5I4.classes.length, 2);
+  assert.ok(boot5I4.calendarDocs.some((d) => d.scope === 'SCHOOL'));
+  assert.equal(boot5I4.students.length, 0);
+
+  // Teacher adds a student manually into 5I4 and posts grades + comment + task
+  const addSt = engine.addStudent(ownerLogin.token, {
+    fullName: 'Lê Hoàng Nam (Leo)',
+    customPin: '567812',
+  });
+  assert.equal(addSt.ok, true);
+  const leoId = addSt.studentId!;
+
+  const saveGrade = engine.saveGradesBatch(ownerLogin.token, {
+    term: '2026-2027 HK2',
+    records: [
+      {
+        studentId: leoId,
+        studentName: 'Lê Hoàng Nam (Leo)',
+        subject: 'Math ESL',
+        teacherName: 'Ms. Phụng',
+        cw1: 9.5,
+        cw2: 9,
+        cw3: '',
+        cw4: '',
+        midTerm: 9.5,
+        finalScore: 10,
+        topics: { cw1: 'Fractions', cw2: 'Decimals', cw3: '', cw4: '', midTerm: 'Unit 1-4', finalScore: 'Term 2' },
+      },
+    ],
+  });
+  assert.equal(saveGrade.ok, true);
+
+  engine.addComment(ownerLogin.token, {
+    content: 'Leo làm bài Toán lớp 5I4 rất tốt!',
+    targetType: 'ALL',
+    studentIds: [],
+  });
+  engine.createTask(ownerLogin.token, {
+    title: 'Ôn tập dự án lớp 5I4',
+    description: 'Chuẩn bị poster',
+    dueDate: '2026-12-18',
+    noteColor: 'mint',
+  });
+
+  // Student in 5I4 logs in and sees identical full dashboard with 5I4 data ONLY
+  const leoLogin = engine.loginParent('5I4', 'Leo', '567812');
+  assert.equal(leoLogin.ok, true);
+  const leoDash = engine.getParentDashboard(leoLogin.token);
+  assert.equal(leoDash.student.classId, '5I4');
+  assert.equal(leoDash.grades.length, 1);
+  assert.equal(leoDash.comments.length, 1);
+  assert.equal(leoDash.tasks.length, 1);
+  assert.ok(leoDash.calendarDocs.length >= 1);
+  // Notifications generated for grade, comment, and task!
+  assert.equal(leoDash.unreadNotificationCount, 3);
+
+  // Strict class isolation: 5I3 student does NOT see 5I4 data
+  const annieLogin = engine.loginParent('5I3', 'Annie', '482915');
+  assert.equal(annieLogin.ok, true);
+  const annieDash = engine.getParentDashboard(annieLogin.token);
+  assert.equal(annieDash.comments.some((c) => c.content.includes('5I4')), false);
+  assert.equal(annieDash.tasks.some((t) => t.title.includes('5I4')), false);
+
+  // TEACHER_ADMIN on 5I3 cannot switch into 5I4 without access
+  const badSwitch = engine.switchTeacherClass(adminLogin.token, '5I4');
+  assert.equal(badSwitch.ok, false);
+
+  // Owner switches back to 5I3 and changes password -> synced across BOTH 5I3 and 5I4!
+  const swBack = engine.switchTeacherClass(ownerLogin.token, '5I3');
+  assert.equal(swBack.ok, true);
+  assert.equal(engine.getTeacherBootstrap(ownerLogin.token).teacher.classId, '5I3');
+
+  const pwdSync = engine.changeTeacherPassword(ownerLogin.token, 'MsPhung2026!', 'SyncedPass99!');
+  assert.equal(pwdSync.ok, true);
+  const directLogin5I4 = engine.loginTeacher('5I4', 'msphung', 'SyncedPass99!');
+  assert.equal(directLogin5I4.ok, true);
+});
+
+test('Parent notifications trigger on all updates with privacy scoping, read tracking, and Code.gs parity', () => {
+  const engine = createSeededDemoEngine();
+  const owner = engine.loginTeacher('5I3', 'msphung', 'GV5I399');
+  assert.equal(owner.ok, true);
+  engine.changeTeacherPassword(owner.token, 'GV5I399', 'MsPhung2026!');
+
+  const pAnnie = engine.loginParent('5I3', 'Annie', '482915');
+  const pBaoAnh = engine.loginParent('5I3', 'Tran Bao Anh', '739204');
+  assert.equal(pAnnie.ok, true);
+  assert.equal(pBaoAnh.ok, true);
+
+  // Seeded unread notifications exist
+  const initialAnnie = engine.getParentDashboard(pAnnie.token);
+  assert.equal(initialAnnie.unreadNotificationCount, 3);
+  const initialBaoAnh = engine.getParentDashboard(pBaoAnh.token);
+  assert.equal(initialBaoAnh.unreadNotificationCount, 1);
+
+  // Mark one notification read -> decrements ONLY for Annie
+  const firstNotifId = initialAnnie.notifications[0].id;
+  assert.equal(engine.markNotificationRead(pAnnie.token, firstNotifId).ok, true);
+  assert.equal(engine.getParentDashboard(pAnnie.token).unreadNotificationCount, 2);
+
+  // Bao Anh CANNOT mark Annie's notification read
+  assert.equal(engine.markNotificationRead(pBaoAnh.token, initialAnnie.notifications[1].id).ok, false);
+
+  // Mark all read for Annie -> unread becomes 0
+  assert.equal(engine.markAllNotificationsRead(pAnnie.token).ok, true);
+  assert.equal(engine.getParentDashboard(pAnnie.token).unreadNotificationCount, 0);
+
+  // Teacher posts a PRIVATE comment & tagged photo ONLY for Annie -> Annie gets 2 new unread, Bao Anh stays at 1!
+  engine.addComment(owner.token, {
+    content: 'Nhận xét riêng cho Minh Anh',
+    targetType: 'SELECTED',
+    studentIds: ['minhanh.5i3'],
+  });
+  engine.uploadPhotosBatch(owner.token, {
+    caption: 'Minh Anh nhận phần thưởng',
+    taggedStudentIds: ['minhanh.5i3'],
+    images: [{ name: 'a.jpg', base64: 'data:image/jpeg;base64,/9j/4AAQ' }],
+  });
+
+  const annieAfterPrivate = engine.getParentDashboard(pAnnie.token);
+  const baoAnhAfterPrivate = engine.getParentDashboard(pBaoAnh.token);
+  assert.equal(annieAfterPrivate.unreadNotificationCount, 2);
+  assert.equal(baoAnhAfterPrivate.unreadNotificationCount, 1);
+  assert.equal(
+    baoAnhAfterPrivate.notifications.some((n) => n.body.includes('Minh Anh')),
+    false
+  );
+
+  // Teacher posts a class-wide task -> BOTH Annie and Bao Anh get notified
+  engine.createTask(owner.token, {
+    title: 'Mang sách Science ngày mai',
+    description: 'Unit 5',
+    dueDate: '2026-12-19',
+    noteColor: 'yellow',
+  });
+  assert.equal(engine.getParentDashboard(pAnnie.token).unreadNotificationCount, 3);
+  assert.equal(engine.getParentDashboard(pBaoAnh.token).unreadNotificationCount, 2);
+
+  // Verify Code.gs VM parity for createClass + notifications + markAllNotificationsRead
+  const env = createGasSandbox(true);
+  env.api.initSheets();
+  const teachers = env.sheetsMap.get('Teachers')!;
+  const salt = 'somesalt9999';
+  const hash = env.api.hashPassword_('OwnerPass1!', salt);
+  teachers.push(['5I3', 'msphung', 'Cô Phụng', hash, salt, false, 0, '', new Date().toISOString(), 'OWNER']);
+
+  const gasOwner = env.api.loginTeacher('5I3', 'msphung', 'OwnerPass1!') as { ok: boolean; token: string };
+  assert.equal(gasOwner.ok, true);
+
+  const gasCls = env.api.createClass(gasOwner.token, {
+    classId: '5I5',
+    className: 'Lớp 5I5',
+    switchToNewClass: true,
+  }) as { ok: boolean; classInfo: { classId: string } };
+  assert.equal(gasCls.ok, true);
+  assert.equal(gasCls.classInfo.classId, '5I5');
+
+  const gasStu = env.api.addStudent(gasOwner.token, {
+    fullName: 'Phạm Gia Bảo (Ben)',
+    customPin: '847291',
+  }) as { ok: boolean; studentId: string };
+  assert.equal(gasStu.ok, true);
+
+  env.api.addComment(gasOwner.token, {
+    content: 'Ben học rất chăm ngoan ở lớp 5I5!',
+    targetType: 'ALL',
+    studentIds: [],
+  });
+
+  const gasParent = env.api.loginParent('5I5', 'Ben', '847291') as { ok: boolean; token: string };
+  assert.equal(gasParent.ok, true);
+  const gasDash1 = env.api.getParentDashboard(gasParent.token) as {
+    unreadNotificationCount: number;
+    notifications: Array<{ id: string; isRead: boolean }>;
+  };
+  assert.equal(gasDash1.unreadNotificationCount, 1);
+
+  const gasRead = env.api.markAllNotificationsRead(gasParent.token) as { ok: boolean };
+  assert.equal(gasRead.ok, true);
+  const gasDash2 = env.api.getParentDashboard(gasParent.token) as { unreadNotificationCount: number };
+  assert.equal(gasDash2.unreadNotificationCount, 0);
+});
+
+test('Owner username "ms phung" supports self-created persisted password and self-service password change for Owner & Admin', () => {
+  const engine1 = createSeededDemoEngine({ autoGenerateOwnerPassword: true });
+  const initialPwd = engine1.getInitialOwnerPassword();
+  assert.ok(initialPwd && initialPwd.length >= 8);
+
+  const setupRes = engine1.setupInitialOwnerPassword('5I3', 'MsPhungCustom#2026');
+  assert.equal(setupRes.ok, true);
+  assert.equal(setupRes.user.username, OWNER_CANONICAL_USERNAME);
+  assert.equal(engine1.getInitialOwnerPassword(), null);
+
+  const blockedRetry = engine1.setupInitialOwnerPassword('5I3', 'HackerPass123!');
+  assert.equal(blockedRetry.ok, false);
+
+  const adminLogin = engine1.loginTeacher('5I3', 'trogiang', 'Admin5I3!');
+  assert.equal(adminLogin.ok, true);
+  const adminPwdChange = engine1.changeTeacherPassword(adminLogin.token, 'Admin5I3!', 'AdminNew#2026');
+  assert.equal(adminPwdChange.ok, true);
+
+  const snapshot = engine1.exportPersistedTeacherCredentials();
+  const serialized = JSON.stringify(snapshot);
+  assert.equal(serialized.includes('MsPhungCustom#2026'), false);
+  assert.equal(serialized.includes('AdminNew#2026'), false);
+
+  const engine2 = createSeededDemoEngine({
+    autoGenerateOwnerPassword: true,
+    persistedTeachers: snapshot,
+  });
+  assert.equal(engine2.getInitialOwnerPassword(), null);
+
+  const reloadedOwner = engine2.loginTeacher('5I3', '  MS   PHUNG ', 'MsPhungCustom#2026');
+  assert.equal(reloadedOwner.ok, true);
+  assert.equal(reloadedOwner.mustChangePassword, false);
+  assert.equal(reloadedOwner.user.username, 'ms phung');
+
+  const ownerSelfChange = engine2.changeTeacherPassword(
+    reloadedOwner.token,
+    'MsPhungCustom#2026',
+    'MsPhungUpdated#2027'
+  );
+  assert.equal(ownerSelfChange.ok, true);
+  const verifyOwnerNew = engine2.loginTeacher('5I3', 'ms phung', 'MsPhungUpdated#2027');
+  assert.equal(verifyOwnerNew.ok, true);
+
+  const reloadedAdmin = engine2.loginTeacher('5I3', 'trogiang', 'AdminNew#2026');
+  assert.equal(reloadedAdmin.ok, true);
+});
+
+test('Bulk upload parser & engine create Học sinh, Giáo viên, and admin accounts with RBAC enforcement', () => {
+  assert.equal(parseBulkRoleValue('Học sinh'), 'STUDENT');
+  assert.equal(parseBulkRoleValue('Giáo viên'), 'TEACHER');
+  assert.equal(parseBulkRoleValue('admin'), 'ADMIN');
+
+  const sampleBuf = buildSampleBulkAccountsWorkbookBuffer('5I3');
+  const parsed = parseBulkAccountsWorkbookBuffer(sampleBuf, 'DanhSach.xlsx', '5I3', 'STUDENT');
+  assert.equal(parsed.validRows.length, 4);
+  assert.equal(parsed.summaryByRole.students, 2);
+  assert.equal(parsed.summaryByRole.teachers, 1);
+  assert.equal(parsed.summaryByRole.admins, 1);
+
+  const engine = createSeededDemoEngine();
+  const owner = engine.loginTeacher('5I3', 'ms phung', 'GV5I399');
+  assert.equal(owner.ok, true);
+  engine.changeTeacherPassword(owner.token, 'GV5I399', 'MsPhungOwner#2026');
+
+  const admin = engine.loginTeacher('5I3', 'trogiang', 'Admin5I3!');
+  assert.equal(admin.ok, true);
+  const adminBulk = engine.bulkCreateAccounts(admin.token, parsed.validRows);
+  assert.equal(adminBulk.ok, true);
+  assert.equal(adminBulk.createdAccounts.length, 2);
+  assert.equal(adminBulk.skippedCount, 2);
+
+  const staffOnlyRows = parsed.validRows.filter((r) => r.role !== 'STUDENT');
+  const ownerBulk = engine.bulkCreateAccounts(owner.token, staffOnlyRows);
+  assert.equal(ownerBulk.ok, true);
+  assert.equal(ownerBulk.createdAccounts.length, 2);
+
+  const createdTeacher = ownerBulk.createdAccounts.find((a) => a.role === 'TEACHER');
+  const createdAdmin = ownerBulk.createdAccounts.find((a) => a.role === 'ADMIN');
+  assert.ok(createdTeacher);
+  assert.ok(createdAdmin);
+  assert.equal(createdTeacher.roleLabel, 'Giáo viên');
+  assert.equal(createdAdmin.roleLabel, 'admin');
+
+  const gvLogin = engine.loginTeacher('5I3', createdTeacher.loginId, createdTeacher.password);
+  assert.equal(gvLogin.ok, true);
+  assert.equal(gvLogin.adminRole, 'TEACHER');
+
+  const admLogin = engine.loginTeacher('5I3', createdAdmin.loginId, createdAdmin.password);
+  assert.equal(admLogin.ok, true);
+  assert.equal(admLogin.adminRole, 'TEACHER_ADMIN');
+});
+
+test('Google Drive folder ID extraction and Google Sheets account export formatting work accurately', () => {
+  assert.equal(
+    extractDriveFolderId(DEFAULT_ACCOUNTS_DRIVE_FOLDER_URL),
+    DEFAULT_ACCOUNTS_DRIVE_FOLDER_ID
+  );
+  assert.equal(
+    extractDriveFolderId('https://drive.google.com/drive/folders/1FgQkj3EBxT3KkghQRF6Vg5NRWCKS4jkK?usp=sharing'),
+    '1FgQkj3EBxT3KkghQRF6Vg5NRWCKS4jkK'
+  );
+  assert.equal(DEFAULT_ACCOUNTS_SHEET_TITLE, 'Tài khoản sổ liên lạc điện tử');
+  assert.equal(
+    extractSpreadsheetId('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit#gid=0'),
+    '1AbCdEfGhIjKlMnOpQrStUvWxYz'
+  );
+
+  const formatted = formatAccountsForSheetValues([
+    {
+      createdAt: '2026-12-04T02:00:00.000Z',
+      classId: '5I3',
+      roleLabel: 'Học sinh',
+      fullName: 'Nguyễn Gia Hân (Chloe)',
+      loginId: 'nguyengiahan.5i3',
+      password: '847291',
+      status: 'Tạo đồng loạt',
+      createdBy: 'Cô Phụng',
+    },
+  ]);
+  assert.equal(formatted.length, 1);
+  assert.deepEqual(formatted[0], [
+    '2026-12-04T02:00:00.000Z',
+    '5I3',
+    'Học sinh',
+    'Nguyễn Gia Hân (Chloe)',
+    'nguyengiahan.5i3',
+    '847291',
+    'Tạo đồng loạt',
+    'Cô Phụng',
+  ]);
+});
+
+
+
 

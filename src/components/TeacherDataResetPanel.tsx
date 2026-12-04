@@ -5,9 +5,13 @@ import {
   BookOpenCheck,
   CalendarClock,
   ClipboardList,
+  Clock,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
+  Lock,
   MessageSquarePlus,
   RotateCcw,
   ShieldAlert,
@@ -15,6 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  buildUpcomingDeadlines,
   ResetAllMode,
   ResetAllResult,
   ResetSectionKey,
@@ -27,7 +32,7 @@ export type ResetJumpTab = 'grades' | 'studyPlan' | 'comments' | 'calendar' | 'p
 interface TeacherDataResetPanelProps {
   data: TeacherBootstrapResponse;
   onResetSection: (section: ResetSectionKey) => ResetSectionResult;
-  onResetAll: (payload: { mode: ResetAllMode; confirmPhrase: string }) => ResetAllResult;
+  onResetAll: (payload: { mode: ResetAllMode; password: string }) => ResetAllResult;
   onNavigateTab?: (tab: ResetJumpTab, subTab?: 'school' | 'tasks') => void;
 }
 
@@ -53,7 +58,8 @@ export const TeacherDataResetPanel: React.FC<TeacherDataResetPanelProps> = ({
 }) => {
   const [confirmSection, setConfirmSection] = useState<SectionConfig | null>(null);
   const [confirmBulkMode, setConfirmBulkMode] = useState<ResetAllMode | null>(null);
-  const [bulkPhrase, setBulkPhrase] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [modalError, setModalError] = useState('');
 
   useEffect(() => {
@@ -61,13 +67,20 @@ export const TeacherDataResetPanel: React.FC<TeacherDataResetPanelProps> = ({
       if (e.key === 'Escape') {
         setConfirmSection(null);
         setConfirmBulkMode(null);
-        setBulkPhrase('');
+        setConfirmPassword('');
+        setShowConfirmPassword(false);
         setModalError('');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  const isOwner = data.teacher.adminRole === 'OWNER';
+  const upcomingDeadlinesCount = useMemo(
+    () => buildUpcomingDeadlines(data.tasks, data.activities).length,
+    [data.tasks, data.activities]
+  );
 
   const sections: SectionConfig[] = useMemo(
     () => [
@@ -105,8 +118,20 @@ export const TeacherDataResetPanel: React.FC<TeacherDataResetPanelProps> = ({
         icon: <MessageSquarePlus className="w-5 h-5 text-rose-600" aria-hidden="true" />,
       },
       {
+        key: 'deadlines',
+        label: 'Ghi chú deadline sắp tới',
+        unit: 'mốc deadline',
+        count: upcomingDeadlinesCount,
+        description: 'Xóa toàn bộ các mốc ghi chú deadline sắp tới (gồm nhiệm vụ tuần và lịch kiểm tra/deadline).',
+        warningDetail: `Xóa toàn bộ ${upcomingDeadlinesCount} mục ghi chú deadline sắp tới của lớp ${data.teacher.classId} (xóa nhiệm vụ tuần và các sự kiện đánh dấu deadline).`,
+        jumpTab: 'calendar',
+        jumpSubTab: 'school',
+        jumpLabel: 'Xem & thêm deadline',
+        icon: <Clock className="w-5 h-5 text-rose-600" aria-hidden="true" />,
+      },
+      {
         key: 'activities',
-        label: 'Lịch hoạt động & Deadline',
+        label: 'Lịch hoạt động lớp ' + data.teacher.classId,
         unit: 'sự kiện',
         count: data.activities.length,
         description: 'Xóa các mốc sự kiện, lịch kiểm tra và nhắc deadline để lập lịch mới.',
@@ -166,7 +191,7 @@ export const TeacherDataResetPanel: React.FC<TeacherDataResetPanelProps> = ({
         icon: <Users className="w-5 h-5 text-rose-700" aria-hidden="true" />,
       },
     ],
-    [data]
+    [data, upcomingDeadlinesCount]
   );
 
   const totalContentCount =
@@ -194,21 +219,38 @@ export const TeacherDataResetPanel: React.FC<TeacherDataResetPanelProps> = ({
   const handleConfirmBulkReset = (e: React.FormEvent) => {
     e.preventDefault();
     if (!confirmBulkMode) return;
+    if (!confirmPassword) {
+      setModalError('Vui lòng nhập mật khẩu tài khoản Owner để xác nhận.');
+      return;
+    }
     const res = onResetAll({
       mode: confirmBulkMode,
-      confirmPhrase: bulkPhrase,
+      password: confirmPassword,
     });
     if (!res.ok) {
       setModalError(res.message);
       return;
     }
     setConfirmBulkMode(null);
-    setBulkPhrase('');
+    setConfirmPassword('');
+    setShowConfirmPassword(false);
     setModalError('');
   };
 
   return (
     <div className="space-y-5">
+      {!isOwner && (
+        <div
+          role="status"
+          className="rounded-2xl border-2 border-amber-200 bg-amber-50 px-4 py-3.5 flex items-start gap-3 text-xs sm:text-sm font-semibold text-amber-950"
+        >
+          <Lock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            Tài khoản <strong>Giáo viên quản trị (Admin)</strong> chỉ được xóa từng hàng lẻ không cần thiết trong từng mục. Chức năng <strong>Reset / Xóa toàn mục</strong> và <strong>Xóa tổng toàn bộ dữ liệu trên website</strong> được bảo vệ và chỉ dành riêng cho tài khoản <strong>Owner (Chủ sở hữu)</strong>.
+          </div>
+        </div>
+      )}
+
       {/* PHẦN 1: RESET / XÓA TỪNG PHẦN */}
       <section
         aria-labelledby="section-reset-heading"
@@ -290,22 +332,31 @@ export const TeacherDataResetPanel: React.FC<TeacherDataResetPanelProps> = ({
 
                   <button
                     type="button"
-                    disabled={isEmpty}
+                    disabled={isEmpty || !isOwner}
                     onClick={() => {
                       setModalError('');
                       setConfirmSection(item);
                     }}
                     aria-label={`Xóa & làm mới ${item.label}`}
                     className={`inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold min-h-[40px] whitespace-nowrap transition-colors ${
-                      isEmpty
+                      isEmpty || !isOwner
                         ? 'bg-pink-50 text-[#a37d92] cursor-not-allowed'
                         : isStudentSection
                           ? 'bg-rose-600 hover:bg-rose-700 text-white'
                           : 'bg-rose-100 hover:bg-rose-200 text-rose-800'
                     }`}
                   >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    {isEmpty ? 'Đã trống' : 'Xóa & làm mới'}
+                    {!isOwner ? (
+                      <>
+                        <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                        Chỉ Owner
+                      </>
+                    ) : (
+                      <>
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        {isEmpty ? 'Đã trống' : 'Xóa & làm mới'}
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
@@ -349,16 +400,21 @@ export const TeacherDataResetPanel: React.FC<TeacherDataResetPanelProps> = ({
             </div>
             <button
               type="button"
-              disabled={totalContentCount === 0}
+              disabled={totalContentCount === 0 || !isOwner}
               onClick={() => {
                 setModalError('');
-                setBulkPhrase('');
+                setConfirmPassword('');
+                setShowConfirmPassword(false);
                 setConfirmBulkMode('content_only');
               }}
               className="w-full min-h-[44px] rounded-full bg-amber-600 hover:bg-amber-700 disabled:bg-amber-200 disabled:text-amber-700/60 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-bold text-white inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <RotateCcw className="w-4 h-4" aria-hidden="true" />
-              {totalContentCount === 0 ? 'Nội dung đã trống' : 'Reset toàn bộ nội dung'}
+              {!isOwner ? <Lock className="w-4 h-4" aria-hidden="true" /> : <RotateCcw className="w-4 h-4" aria-hidden="true" />}
+              {!isOwner
+                ? 'Chỉ Owner được phép'
+                : totalContentCount === 0
+                  ? 'Nội dung đã trống'
+                  : 'Reset toàn bộ nội dung'}
             </button>
           </div>
 
@@ -377,16 +433,21 @@ export const TeacherDataResetPanel: React.FC<TeacherDataResetPanelProps> = ({
             </div>
             <button
               type="button"
-              disabled={totalAllCount === 0}
+              disabled={totalAllCount === 0 || !isOwner}
               onClick={() => {
                 setModalError('');
-                setBulkPhrase('');
+                setConfirmPassword('');
+                setShowConfirmPassword(false);
                 setConfirmBulkMode('all');
               }}
               className="w-full min-h-[44px] rounded-full bg-rose-600 hover:bg-rose-700 disabled:bg-rose-200 disabled:text-rose-700/60 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-bold text-white inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <Trash2 className="w-4 h-4" aria-hidden="true" />
-              {totalAllCount === 0 ? 'Toàn bộ dữ liệu đã trống' : 'Xóa tổng toàn bộ dữ liệu cũ'}
+              {!isOwner ? <Lock className="w-4 h-4" aria-hidden="true" /> : <Trash2 className="w-4 h-4" aria-hidden="true" />}
+              {!isOwner
+                ? 'Chỉ Owner được phép'
+                : totalAllCount === 0
+                  ? 'Toàn bộ dữ liệu đã trống'
+                  : 'Xóa tổng toàn bộ dữ liệu cũ'}
             </button>
           </div>
         </div>
@@ -492,25 +553,33 @@ export const TeacherDataResetPanel: React.FC<TeacherDataResetPanelProps> = ({
             </div>
 
             <div>
-              <label htmlFor="reset-all-phrase-input" className="block text-xs font-bold text-[#7c5268] mb-1.5">
-                Gõ chính xác{' '}
-                <strong className="text-rose-800">
-                  {confirmBulkMode === 'all' ? 'XOA TOAN BO' : 'XAC NHAN'}
-                </strong>{' '}
-                để tiếp tục:
+              <label htmlFor="reset-all-password-input" className="block text-xs font-bold text-[#7c5268] mb-1.5">
+                Nhập mật khẩu tài khoản Owner ({data.teacher.username}) để xác nhận:
               </label>
-              <input
-                id="reset-all-phrase-input"
-                type="text"
-                autoFocus
-                value={bulkPhrase}
-                onChange={(e) => {
-                  setBulkPhrase(e.target.value);
-                  if (modalError) setModalError('');
-                }}
-                placeholder={confirmBulkMode === 'all' ? 'XOA TOAN BO' : 'XAC NHAN'}
-                className="w-full min-h-[44px] rounded-2xl border-2 border-rose-200 px-4 py-2 text-sm font-bold uppercase focus:border-rose-500 focus:outline-none"
-              />
+              <div className="relative">
+                <input
+                  id="reset-all-password-input"
+                  data-testid="reset-all-password-input"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  autoFocus
+                  autoComplete="current-password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (modalError) setModalError('');
+                  }}
+                  placeholder="Nhập mật khẩu đăng nhập của cô"
+                  className="w-full min-h-[44px] rounded-2xl border-2 border-rose-200 pl-4 pr-12 py-2 text-sm font-bold text-[#3b1d2e] focus:border-rose-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={showConfirmPassword ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-[#8c4b6a] hover:bg-rose-50"
+                >
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
 
             {modalError && (
@@ -534,7 +603,8 @@ export const TeacherDataResetPanel: React.FC<TeacherDataResetPanelProps> = ({
                 type="button"
                 onClick={() => {
                   setConfirmBulkMode(null);
-                  setBulkPhrase('');
+                  setConfirmPassword('');
+                  setShowConfirmPassword(false);
                   setModalError('');
                 }}
                 className="min-h-[44px] rounded-full bg-pink-100 hover:bg-pink-200 px-5 py-2 text-sm font-bold text-pink-800"

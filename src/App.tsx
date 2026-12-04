@@ -1,12 +1,17 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ParsedBulkAccountRow } from './core/accountBulkParser';
 import { CalendarDocScope, PresetCalendarMilestone } from './core/calendarLibrary';
 import { ActivityCategory, APP_TITLE, NoteColor } from './core/config';
 import {
+  ADMIN_ROLE_LABELS,
+  AdminRole,
   ContactBookEngine,
   createSeededDemoEngine,
+  PersistedTeacherCredential,
   ResetAllMode,
   ResetSectionKey,
 } from './core/contactBookEngine';
+import { AccountSheetExportRow } from './core/googleWorkspace';
 import {
   buildSampleRosterWorkbookBuffer,
   GradeWorkbookPreview,
@@ -34,14 +39,54 @@ interface AuthState {
   displayName: string;
 }
 
+const TEACHER_CRED_HASHES_STORAGE_KEY = 'msphung_teacher_cred_hashes_v1';
+
+function loadPersistedTeacherHashes(): PersistedTeacherCredential[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(TEACHER_CRED_HASHES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PersistedTeacherCredential[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePersistedTeacherHashes(records: PersistedTeacherCredential[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    // Chỉ lưu bản băm kèm muối (passwordHash + salt), tuyệt đối không lưu mật khẩu rõ
+    window.localStorage.setItem(TEACHER_CRED_HASHES_STORAGE_KEY, JSON.stringify(records));
+  } catch {
+    // ignore quota errors
+  }
+}
+
 export default function App() {
-  const [engine] = useState<ContactBookEngine>(() => createSeededDemoEngine());
+  const [engine] = useState<ContactBookEngine>(() =>
+    createSeededDemoEngine({
+      autoGenerateOwnerPassword: true,
+      persistedTeachers: loadPersistedTeacherHashes(),
+    })
+  );
   const [revision, setRevision] = useState(0);
   const [section, setSection] = useState<TopSection>('app');
   const [auth, setAuth] = useState<AuthState | null>(null);
   const [previewStudentId, setPreviewStudentId] = useState<string | null>(null);
+  // Hàng đợi tài khoản & mật khẩu mới CHỈ giữ trong RAM (không lưu localStorage) để đẩy về Google Sheet
+  const [pendingSheetAccounts, setPendingSheetAccounts] = useState<AccountSheetExportRow[]>([]);
 
   const bump = useCallback(() => setRevision((r) => r + 1), []);
+
+  const persistTeacherHashes = useCallback(() => {
+    savePersistedTeacherHashes(engine.exportPersistedTeacherCredentials());
+  }, [engine]);
+
+  const enqueueSheetAccounts = useCallback((rows: AccountSheetExportRow[]) => {
+    if (!rows.length) return;
+    setPendingSheetAccounts((prev) => [...rows, ...prev]);
+  }, []);
 
   const handleLoginParent = useCallback(
     (classId: string, studentName: string, pin: string) => {
@@ -77,11 +122,30 @@ export default function App() {
     [engine, bump]
   );
 
+  const handleSetupInitialOwnerPassword = useCallback(
+    (classId: string, newPassword: string) => {
+      const res = engine.setupInitialOwnerPassword(classId, newPassword);
+      if (!res.ok) return { ok: false, message: res.message };
+      persistTeacherHashes();
+      setPreviewStudentId(null);
+      setAuth({
+        token: res.token,
+        role: 'TEACHER',
+        mustChangePassword: false,
+        displayName: res.user.displayName,
+      });
+      bump();
+      return { ok: true };
+    },
+    [engine, persistTeacherHashes, bump]
+  );
+
   const handleLogout = useCallback(() => {
     if (auth?.token) {
       engine.logoutSession(auth.token);
     }
     setPreviewStudentId(null);
+    setPendingSheetAccounts([]);
     setAuth(null);
     bump();
   }, [auth, engine, bump]);
@@ -91,12 +155,13 @@ export default function App() {
       if (!auth) return { ok: false, message: 'Chưa đăng nhập.' };
       const res = engine.changeTeacherPassword(auth.token, currentPwd, newPwd);
       if (res.ok) {
+        persistTeacherHashes();
         setAuth((prev) => (prev ? { ...prev, mustChangePassword: false } : null));
         bump();
       }
       return res;
     },
-    [auth, engine, bump]
+    [auth, engine, persistTeacherHashes, bump]
   );
 
   const parentData = useMemo(() => {
@@ -128,6 +193,26 @@ export default function App() {
     }
   }, [auth, engine, previewStudentId, revision]);
 
+  const availableClasses = useMemo(
+    () => engine.listAvailableClassIds(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, revision]
+  );
+
+  // Chỉ tài khoản Owner (đã hoàn tất đổi mật khẩu lần đầu) mới được xem mã nguồn Apps Script
+  const isOwnerLoggedIn = Boolean(
+    auth &&
+      auth.role === 'TEACHER' &&
+      !auth.mustChangePassword &&
+      teacherData?.teacher.adminRole === 'OWNER'
+  );
+
+  useEffect(() => {
+    if (section === 'code' && !isOwnerLoggedIn) {
+      setSection('app');
+    }
+  }, [section, isOwnerLoggedIn]);
+
   const resolvePhotoUrl = useCallback(
     (photoId: string) => {
       if (!auth) return null;
@@ -153,14 +238,32 @@ export default function App() {
         term,
         records: preview.validRecords,
       });
-      if (res.ok) bump();
+      if (res.ok) {
+        if (res.createdStudents && res.createdStudents.length > 0) {
+          const nowIso = new Date().toISOString();
+          const cls = teacherData?.teacher.classId || '5I3';
+          enqueueSheetAccounts(
+            res.createdStudents.map((st) => ({
+              createdAt: nowIso,
+              classId: cls,
+              roleLabel: 'Học sinh',
+              fullName: st.fullName,
+              loginId: st.studentId,
+              password: st.oneTimePin,
+              status: 'Tạo từ file điểm',
+              createdBy: auth.displayName,
+            }))
+          );
+        }
+        bump();
+      }
       return {
         ok: res.ok,
         message: res.message,
         createdStudents: res.ok ? res.createdStudents : undefined,
       };
     },
-    [auth, engine, bump]
+    [auth, engine, teacherData, enqueueSheetAccounts, bump]
   );
 
   const handleAddComment = useCallback(
@@ -332,20 +435,54 @@ export default function App() {
     (studentId: string, customPin: string) => {
       if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
       const res = engine.resetStudentPassword(auth.token, studentId, customPin);
-      if (res.ok) bump();
+      if (res.ok) {
+        if (res.oneTimePin) {
+          enqueueSheetAccounts([
+            {
+              createdAt: new Date().toISOString(),
+              classId: teacherData?.teacher.classId || '5I3',
+              roleLabel: 'Học sinh',
+              fullName: res.fullName || studentId,
+              loginId: studentId,
+              password: res.oneTimePin,
+              status: 'Đặt lại mật khẩu',
+              createdBy: auth.displayName,
+            },
+          ]);
+        }
+        bump();
+      }
       return res;
     },
-    [auth, engine, bump]
+    [auth, engine, teacherData, enqueueSheetAccounts, bump]
   );
 
   const handleBulkResetPins = useCallback(
     (confirmPhrase: string) => {
       if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
       const res = engine.bulkResetClassPasswords(auth.token, confirmPhrase);
-      if (res.ok) bump();
+      if (res.ok) {
+        if (res.results && res.results.length > 0) {
+          const nowIso = new Date().toISOString();
+          const cls = teacherData?.teacher.classId || '5I3';
+          enqueueSheetAccounts(
+            res.results.map((r) => ({
+              createdAt: nowIso,
+              classId: cls,
+              roleLabel: 'Học sinh',
+              fullName: r.fullName,
+              loginId: r.studentId,
+              password: r.oneTimePin,
+              status: 'Cấp lại mật khẩu cả lớp',
+              createdBy: auth.displayName,
+            }))
+          );
+        }
+        bump();
+      }
       return res;
     },
-    [auth, engine, bump]
+    [auth, engine, teacherData, enqueueSheetAccounts, bump]
   );
 
   const handleSetSchoolYearStart = useCallback(
@@ -360,12 +497,83 @@ export default function App() {
 
   const handleResetClassSection = useCallback(
     (sectionKey: ResetSectionKey) => {
-      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
-      const res = engine.resetClassSection(auth.token, sectionKey);
-      if (res.ok) {
-        if (sectionKey === 'students') {
-          setPreviewStudentId(null);
+      if (!auth) return { ok: false, section: sectionKey, deletedCount: 0, message: 'Phiên đăng nhập đã hết hạn.' };
+      try {
+        const res = engine.resetClassSection(auth.token, sectionKey);
+        if (res.ok) {
+          if (sectionKey === 'students') {
+            setPreviewStudentId(null);
+          }
+          bump();
         }
+        return res;
+      } catch (err) {
+        return {
+          ok: false,
+          section: sectionKey,
+          deletedCount: 0,
+          message: err instanceof Error ? err.message : 'Không có quyền thực hiện thao tác này.',
+        };
+      }
+    },
+    [auth, engine, bump]
+  );
+
+  const handleResetAllClassData = useCallback(
+    (payload: { mode: ResetAllMode; password: string }) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      try {
+        const res = engine.resetAllClassData(auth.token, payload);
+        if (res.ok) {
+          if (payload.mode === 'all') {
+            setPreviewStudentId(null);
+          }
+          bump();
+        }
+        return res;
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Không có quyền thực hiện thao tác này.',
+        };
+      }
+    },
+    [auth, engine, bump]
+  );
+
+  const handleCreateClass = useCallback(
+    (payload: {
+      classId: string;
+      className?: string;
+      schoolYearStart?: string;
+      copySchoolCalendar?: boolean;
+      switchToNewClass?: boolean;
+    }) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      try {
+        const res = engine.createClass(auth.token, payload);
+        if (res.ok) {
+          persistTeacherHashes();
+          setPreviewStudentId(null);
+          bump();
+        }
+        return res;
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Chỉ tài khoản Owner mới được tạo lớp học mới.',
+        };
+      }
+    },
+    [auth, engine, persistTeacherHashes, bump]
+  );
+
+  const handleSwitchClass = useCallback(
+    (targetClassId: string) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      const res = engine.switchTeacherClass(auth.token, targetClassId);
+      if (res.ok) {
+        setPreviewStudentId(null);
         bump();
       }
       return res;
@@ -373,19 +581,213 @@ export default function App() {
     [auth, engine, bump]
   );
 
-  const handleResetAllClassData = useCallback(
-    (payload: { mode: ResetAllMode; confirmPhrase: string }) => {
+  const handleAddStudent = useCallback(
+    (payload: { fullName: string; customPin?: string }) => {
       if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
-      const res = engine.resetAllClassData(auth.token, payload);
+      const res = engine.addStudent(auth.token, payload);
       if (res.ok) {
-        if (payload.mode === 'all') {
-          setPreviewStudentId(null);
-        }
+        enqueueSheetAccounts([
+          {
+            createdAt: new Date().toISOString(),
+            classId: teacherData?.teacher.classId || '5I3',
+            roleLabel: 'Học sinh',
+            fullName: res.fullName,
+            loginId: res.studentId,
+            password: res.oneTimePin,
+            status: 'Tạo mới',
+            createdBy: auth.displayName,
+          },
+        ]);
         bump();
       }
       return res;
     },
+    [auth, engine, teacherData, enqueueSheetAccounts, bump]
+  );
+
+  const handleMarkNotificationRead = useCallback(
+    (notificationId: string) => {
+      if (!auth || auth.role !== 'PARENT') return;
+      const res = engine.markNotificationRead(auth.token, notificationId);
+      if (res.ok) bump();
+    },
     [auth, engine, bump]
+  );
+
+  const handleMarkAllNotificationsRead = useCallback(() => {
+    if (!auth || auth.role !== 'PARENT') return;
+    const res = engine.markAllNotificationsRead(auth.token);
+    if (res.ok) bump();
+  }, [auth, engine, bump]);
+
+  const handleDeleteComment = useCallback(
+    (commentId: string) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      const res = engine.deleteComment(auth.token, commentId);
+      if (res.ok) bump();
+      return res;
+    },
+    [auth, engine, bump]
+  );
+
+  const handleDeleteGradeRecord = useCallback(
+    (recordKey: string) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      const res = engine.deleteGradeRecord(auth.token, recordKey);
+      if (res.ok) bump();
+      return res;
+    },
+    [auth, engine, bump]
+  );
+
+  const handleDeletePhoto = useCallback(
+    (photoId: string) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      const res = engine.deletePhoto(auth.token, photoId);
+      if (res.ok) bump();
+      return res;
+    },
+    [auth, engine, bump]
+  );
+
+  const handleDeleteStudyPlanLesson = useCallback(
+    (payload: { planId: string; dayOfWeek: 2 | 3 | 4 | 5 | 6; lessonId: string }) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      const res = engine.deleteStudyPlanLesson(auth.token, payload);
+      if (res.ok) bump();
+      return res;
+    },
+    [auth, engine, bump]
+  );
+
+  const handleDeleteStudent = useCallback(
+    (studentId: string) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      try {
+        const res = engine.deleteStudent(auth.token, studentId);
+        if (res.ok) {
+          setPreviewStudentId((prev) => (prev === studentId ? null : prev));
+          bump();
+        }
+        return res;
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Chỉ tài khoản Owner mới được xóa học sinh.',
+        };
+      }
+    },
+    [auth, engine, bump]
+  );
+
+  const handleCreateAdminAccount = useCallback(
+    (payload: {
+      username: string;
+      displayName: string;
+      adminRole: AdminRole;
+      tempPassword?: string;
+    }) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      try {
+        const res = engine.createAdminAccount(auth.token, payload);
+        if (res.ok) {
+          persistTeacherHashes();
+          enqueueSheetAccounts([
+            {
+              createdAt: res.account.updatedAt,
+              classId: res.account.classId,
+              roleLabel: ADMIN_ROLE_LABELS[res.account.adminRole],
+              fullName: res.account.displayName,
+              loginId: res.account.username,
+              password: res.oneTimePassword,
+              status: 'Tạo mới',
+              createdBy: auth.displayName,
+            },
+          ]);
+          bump();
+        }
+        return res;
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Chỉ tài khoản Owner mới được tạo tài khoản quản trị.',
+        };
+      }
+    },
+    [auth, engine, persistTeacherHashes, enqueueSheetAccounts, bump]
+  );
+
+  const handleUpdateAdminRole = useCallback(
+    (payload: { username: string; adminRole: AdminRole }) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      try {
+        const res = engine.updateAdminRole(auth.token, payload);
+        if (res.ok) {
+          persistTeacherHashes();
+          bump();
+        }
+        return res;
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Chỉ tài khoản Owner mới được phân quyền tài khoản.',
+        };
+      }
+    },
+    [auth, engine, persistTeacherHashes, bump]
+  );
+
+  const handleDeleteAdminAccount = useCallback(
+    (username: string) => {
+      if (!auth) return { ok: false, message: 'Phiên đăng nhập đã hết hạn.' };
+      try {
+        const res = engine.deleteAdminAccount(auth.token, username);
+        if (res.ok) {
+          persistTeacherHashes();
+          bump();
+        }
+        return res;
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Chỉ tài khoản Owner mới được xóa tài khoản quản trị.',
+        };
+      }
+    },
+    [auth, engine, persistTeacherHashes, bump]
+  );
+
+  const handleBulkCreateAccounts = useCallback(
+    (rows: ParsedBulkAccountRow[]) => {
+      if (!auth) {
+        return {
+          ok: false,
+          createdAccounts: [],
+          skippedCount: 0,
+          errors: ['Phiên đăng nhập đã hết hạn.'],
+          message: 'Phiên đăng nhập đã hết hạn.',
+        };
+      }
+      const res = engine.bulkCreateAccounts(auth.token, rows);
+      if (res.createdAccounts.length > 0) {
+        persistTeacherHashes();
+        enqueueSheetAccounts(
+          res.createdAccounts.map((acc) => ({
+            createdAt: acc.createdAt,
+            classId: acc.classId,
+            roleLabel: acc.roleLabel,
+            fullName: acc.fullName,
+            loginId: acc.loginId,
+            password: acc.password,
+            status: 'Tạo đồng loạt',
+            createdBy: acc.createdBy,
+          }))
+        );
+        bump();
+      }
+      return res;
+    },
+    [auth, engine, persistTeacherHashes, enqueueSheetAccounts, bump]
   );
 
   return (
@@ -417,17 +819,20 @@ export default function App() {
             >
               Sổ liên lạc
             </button>
-            <button
-              type="button"
-              onClick={() => setSection('code')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                section === 'code'
-                  ? 'border-pink-600 text-pink-700'
-                  : 'border-transparent text-[#7c5268] hover:text-pink-700'
-              }`}
-            >
-              Mã Apps Script
-            </button>
+            {isOwnerLoggedIn && (
+              <button
+                type="button"
+                data-testid="nav-apps-script-btn"
+                onClick={() => setSection('code')}
+                className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                  section === 'code'
+                    ? 'border-pink-600 text-pink-700'
+                    : 'border-transparent text-[#7c5268] hover:text-pink-700'
+                }`}
+              >
+                Mã Apps Script
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSection('guide')}
@@ -447,8 +852,9 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                const buf = buildSampleRosterWorkbookBuffer();
-                triggerBlobDownload(new Uint8Array(buf), 'DanhSach_5I3.xlsx', XLSX_MIME_TYPE);
+                const classCode = teacherData?.teacher.classId || '5I3';
+                const buf = buildSampleRosterWorkbookBuffer(classCode);
+                triggerBlobDownload(new Uint8Array(buf), `DanhSach_${classCode}.xlsx`, XLSX_MIME_TYPE);
               }}
               className="hidden md:inline-flex items-center rounded-full bg-pink-600 hover:bg-pink-700 px-3.5 py-2 text-xs font-bold text-white transition-colors whitespace-nowrap shrink-0 ml-2"
             >
@@ -461,9 +867,11 @@ export default function App() {
       <main className="flex-1">
         {section === 'app' && !auth && (
           <LoginView
+            availableClasses={availableClasses}
+            initialOwnerPassword={engine.getInitialOwnerPassword()}
             onLoginParent={handleLoginParent}
             onLoginTeacher={handleLoginTeacher}
-            onOpenDeliverables={() => setSection('code')}
+            onSetupInitialOwnerPassword={handleSetupInitialOwnerPassword}
           />
         )}
 
@@ -472,6 +880,8 @@ export default function App() {
             data={parentData}
             resolvePhotoUrl={resolvePhotoUrl}
             resolveCalendarDocUrl={resolveCalendarDocUrl}
+            onMarkNotificationRead={handleMarkNotificationRead}
+            onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
             onLogout={handleLogout}
           />
         )}
@@ -520,21 +930,36 @@ export default function App() {
               resolveCalendarDocUrl={resolveCalendarDocUrl}
               onPreviewStudent={(sid) => setPreviewStudentId(sid)}
               onSaveGrades={handleSaveGrades}
+              onDeleteGradeRecord={handleDeleteGradeRecord}
               onAddComment={handleAddComment}
               onAddCommentsBatch={handleAddCommentsBatch}
+              onDeleteComment={handleDeleteComment}
               onUploadCalendarDoc={handleUploadCalendarDoc}
               onDeleteCalendarDoc={handleDeleteCalendarDoc}
               onImportPresetMilestones={handleImportPresetMilestones}
               onSaveStudyPlan={handleSaveStudyPlan}
               onUpdateStudyPlanDayEnrichment={handleUpdateStudyPlanDayEnrichment}
               onDeleteStudyPlan={handleDeleteStudyPlan}
+              onDeleteStudyPlanLesson={handleDeleteStudyPlanLesson}
               onCreateTask={handleCreateTask}
               onDeleteTask={handleDeleteTask}
               onCreateActivity={handleCreateActivity}
               onDeleteActivity={handleDeleteActivity}
               onUploadPhotos={handleUploadPhotos}
+              onDeletePhoto={handleDeletePhoto}
               onResetStudentPin={handleResetStudentPin}
               onBulkResetPins={handleBulkResetPins}
+              onAddStudent={handleAddStudent}
+              onDeleteStudent={handleDeleteStudent}
+              onCreateClass={handleCreateClass}
+              onSwitchClass={handleSwitchClass}
+              onCreateAdminAccount={handleCreateAdminAccount}
+              onUpdateAdminRole={handleUpdateAdminRole}
+              onDeleteAdminAccount={handleDeleteAdminAccount}
+              onBulkCreateAccounts={handleBulkCreateAccounts}
+              onChangeMyPassword={handleChangeTeacherPassword}
+              pendingSheetAccounts={pendingSheetAccounts}
+              onClearPendingSheetAccounts={() => setPendingSheetAccounts([])}
               onResetClassSection={handleResetClassSection}
               onResetAllClassData={handleResetAllClassData}
               onSetSchoolYearStart={handleSetSchoolYearStart}
@@ -543,7 +968,11 @@ export default function App() {
           )}
 
         {(section === 'code' || section === 'guide') && (
-          <DeliverablesStudio key={section} initialView={section} />
+          <DeliverablesStudio
+            key={`${section}-${isOwnerLoggedIn ? 'owner' : 'public'}`}
+            initialView={isOwnerLoggedIn ? section : 'guide'}
+            canViewAppsScript={isOwnerLoggedIn}
+          />
         )}
       </main>
     </div>

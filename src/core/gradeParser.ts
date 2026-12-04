@@ -392,17 +392,19 @@ export function parseGradeWorkbookBuffer(
  * Có đủ tên nội dung kiểm tra của từng cột (cả dạng dòng phụ dưới tiêu đề lẫn dạng tiêu đề gộp),
  * 1 sheet Summary (bỏ qua), 1 sheet Flyers bị đảo thứ tự cột, 1 học sinh chưa có tài khoản, và 1 ô điểm lỗi.
  */
-export function buildSampleGradeWorkbookBuffer(includeErrorRow = true): ArrayBuffer {
+export function buildSampleGradeWorkbookBuffer(includeErrorRow = true, classIdInput = '5I3'): ArrayBuffer {
+  const cid = String(classIdInput || '5I3').trim().toUpperCase() || '5I3';
+  const cidLower = cid.toLowerCase();
   const wb = XLSX.utils.book_new();
 
   XLSX.utils.book_append_sheet(
     wb,
     XLSX.utils.aoa_to_sheet([
       ['SCHOOL GRADEBOOK SUMMARY — 2026-2027 TERM 2'],
-      ['Class: 5I3', 'Homeroom: Ms. Phụng'],
+      [`Class: ${cid}`, 'Homeroom: Ms. Phụng'],
       [],
       ['Student', 'Email', 'GPA', 'Rank'],
-      ['Nguyễn Minh Anh (Annie)', 'minhanh.5i3@school.edu.vn', 9.4, 1],
+      ['Nguyễn Minh Anh (Annie)', `minhanh.${cidLower}@school.edu.vn`, 9.4, 1],
     ]),
     'Summary'
   );
@@ -411,19 +413,19 @@ export function buildSampleGradeWorkbookBuffer(includeErrorRow = true): ArrayBuf
   XLSX.utils.book_append_sheet(
     wb,
     XLSX.utils.aoa_to_sheet([
-      ['Subject: English ESL', 'Teacher: Ms. Phụng', 'Class: 5I3'],
+      ['Subject: English ESL', 'Teacher: Ms. Phụng', `Class: ${cid}`],
       [],
       ['No.', 'Code', 'Full Name', 'Email', 'Coursework 1', 'Coursework 2', 'Coursework 3', 'Coursework 4', 'Mid-term', 'Final', 'Total', 'Grade', 'GPA', 'Rank'],
       ['', '', 'Nội dung kiểm tra', '', 'Từ vựng & Phát âm Unit 5', 'Ngữ pháp Thì quá khứ', 'Đọc hiểu truyện ngắn', 'Viết đoạn văn miêu tả', 'Nghe – Đọc – Viết Giữa kỳ', 'Tổng hợp 4 kỹ năng Cuối kỳ', '', '', '', ''],
-      [1, '', 'Nguyễn Minh Anh (Annie)', 'minhanh.5i3@school.edu.vn', 9.5, 9, 10, 9.5, 9.5, 10, 9.6, 'A+', 4.0, 1],
-      [2, '', 'Trần Bảo Anh (Annie)', 'baoanh.5i3@school.edu.vn', 8.5, 8, 'E', 9, 8.5, 9, 8.6, 'A', 3.7, 2],
-      [3, '', 'Lê Gia Bảo (Ben)', 'giabao.5i3@school.edu.vn', 7.5, 8, 7, 8.5, 7.5, 8, 7.8, 'B+', 3.3, 4],
-      [4, '', 'Phạm Khánh Linh (Chloe)', 'khanhlinh.5i3@school.edu.vn', 9, 9.5, 9, 'N/A', 9.5, 9, 9.2, 'A+', 4.0, 1],
-      [5, '', 'Hoàng Đức Minh (Leo)', 'ducminh.5i3@school.edu.vn', 6.5, 7, 6, 7.5, 6.5, 7, 6.8, 'B', 2.8, 6],
-      [6, '', 'Vũ Thảo Chi (Mia)', 'thaochi.5i3@school.edu.vn', 8, 8.5, 9, 8.5, 8, 8.5, 8.4, 'A', 3.6, 3],
-      [7, '', 'Đặng Nhật Nam (Noah)', 'nhatnam.5i3@school.edu.vn', 4.5, 5.5, 6, 6.5, 5, 6, 5.6, 'C', 2.2, 8],
-      [8, '', 'Bùi Hải Anh (Sophie)', 'haianh.5i3@school.edu.vn', 9, 8.5, 9.5, 9, 9, 9.5, 9.1, 'A+', 3.9, 2],
-      [9, '', 'Nguyễn Văn Mới (New)', 'vanmoi.5i3@school.edu.vn', 8, 8, 8, 8, 8, 8, 8.0, 'A', 3.5, 5],
+      [1, '', 'Nguyễn Minh Anh (Annie)', `minhanh.${cidLower}@school.edu.vn`, 9.5, 9, 10, 9.5, 9.5, 10, 9.6, 'A+', 4.0, 1],
+      [2, '', 'Trần Bảo Anh (Annie)', `baoanh.${cidLower}@school.edu.vn`, 8.5, 8, 'E', 9, 8.5, 9, 8.6, 'A', 3.7, 2],
+      [3, '', 'Lê Gia Bảo (Ben)', `giabao.${cidLower}@school.edu.vn`, 7.5, 8, 7, 8.5, 7.5, 8, 7.8, 'B+', 3.3, 4],
+      [4, '', 'Phạm Khánh Linh (Chloe)', `khanhlinh.${cidLower}@school.edu.vn`, 9, 9.5, 9, 'N/A', 9.5, 9, 9.2, 'A+', 4.0, 1],
+      [5, '', 'Hoàng Đức Minh (Leo)', `ducminh.${cidLower}@school.edu.vn`, 6.5, 7, 6, 7.5, 6.5, 7, 6.8, 'B', 2.8, 6],
+      [6, '', 'Vũ Thảo Chi (Mia)', `thaochi.${cidLower}@school.edu.vn`, 8, 8.5, 9, 8.5, 8, 8.5, 8.4, 'A', 3.6, 3],
+      [7, '', 'Đặng Nhật Nam (Noah)', `nhatnam.${cidLower}@school.edu.vn`, 4.5, 5.5, 6, 6.5, 5, 6, 5.6, 'C', 2.2, 8],
+      [8, '', 'Bùi Hải Anh (Sophie)', `haianh.${cidLower}@school.edu.vn`, 9, 8.5, 9.5, 9, 9, 9.5, 9.1, 'A+', 3.9, 2],
+      [9, '', 'Nguyễn Văn Mới (New)', `vanmoi.${cidLower}@school.edu.vn`, 8, 8, 8, 8, 8, 8, 8.0, 'A', 3.5, 5],
     ]),
     'English ESL'
   );
@@ -446,14 +448,14 @@ export function buildSampleGradeWorkbookBuffer(includeErrorRow = true): ArrayBuf
         'Total',
         'Grade',
       ],
-      ['minhanh.5i3@school.edu.vn', 'Nguyễn Minh Anh (Annie)', 9.5, 9, 9.5, 9, 10, 9, 9.3, 'A+'],
-      ['baoanh.5i3@school.edu.vn', 'Trần Bảo Anh (Annie)', 8.5, 8, 8.5, 8, 8.5, 9, 8.4, 'A'],
-      ['giabao.5i3@school.edu.vn', 'Lê Gia Bảo (Ben)', 8, 7.5, 8, 'N/A', 7.5, 7, 7.6, 'B+'],
-      ['khanhlinh.5i3@school.edu.vn', 'Phạm Khánh Linh (Chloe)', 9, 9.5, 9, 9, 9.5, 9, 9.2, 'A+'],
-      ['ducminh.5i3@school.edu.vn', 'Hoàng Đức Minh (Leo)', 7, 6.5, 7, 6.5, 7, 6, 6.7, 'B'],
-      ['thaochi.5i3@school.edu.vn', 'Vũ Thảo Chi (Mia)', 8.5, 8, 8, 8.5, 'E', 8.5, 8.3, 'A'],
-      ['nhatnam.5i3@school.edu.vn', 'Đặng Nhật Nam (Noah)', 6, 5.5, 6, 5, 5.5, 4.5, 5.5, 'C'],
-      ['haianh.5i3@school.edu.vn', 'Bùi Hải Anh (Sophie)', 9, 8.5, 9, 9.5, 9, 8.5, 8.9, 'A'],
+      [`minhanh.${cidLower}@school.edu.vn`, 'Nguyễn Minh Anh (Annie)', 9.5, 9, 9.5, 9, 10, 9, 9.3, 'A+'],
+      [`baoanh.${cidLower}@school.edu.vn`, 'Trần Bảo Anh (Annie)', 8.5, 8, 8.5, 8, 8.5, 9, 8.4, 'A'],
+      [`giabao.${cidLower}@school.edu.vn`, 'Lê Gia Bảo (Ben)', 8, 7.5, 8, 'N/A', 7.5, 7, 7.6, 'B+'],
+      [`khanhlinh.${cidLower}@school.edu.vn`, 'Phạm Khánh Linh (Chloe)', 9, 9.5, 9, 9, 9.5, 9, 9.2, 'A+'],
+      [`ducminh.${cidLower}@school.edu.vn`, 'Hoàng Đức Minh (Leo)', 7, 6.5, 7, 6.5, 7, 6, 6.7, 'B'],
+      [`thaochi.${cidLower}@school.edu.vn`, 'Vũ Thảo Chi (Mia)', 8.5, 8, 8, 8.5, 'E', 8.5, 8.3, 'A'],
+      [`nhatnam.${cidLower}@school.edu.vn`, 'Đặng Nhật Nam (Noah)', 6, 5.5, 6, 5, 5.5, 4.5, 5.5, 'C'],
+      [`haianh.${cidLower}@school.edu.vn`, 'Bùi Hải Anh (Sophie)', 9, 8.5, 9, 9.5, 9, 8.5, 8.9, 'A'],
     ]),
     'Flyers'
   );
@@ -463,14 +465,14 @@ export function buildSampleGradeWorkbookBuffer(includeErrorRow = true): ArrayBuf
     [],
     ['No.', 'Code', 'Full Name', 'Email', 'Coursework 1', 'Coursework 2', 'Coursework 3', 'Coursework 4', 'Mid-term', 'Final', 'GPA'],
     ['', '', 'Nội dung kiểm tra', '', 'Thực hành Hạt nảy mầm', 'Từ vựng Khoa học Tự nhiên', 'Báo cáo Quan sát thực địa', 'Poster Dự án nhóm STEM', 'Lý thuyết & Thí nghiệm GK', 'Đánh giá Dự án & Kiến thức CK', ''],
-    [1, '', 'Nguyễn Minh Anh (Annie)', 'minhanh.5i3@school.edu.vn', 9, 9.5, 'E', 9, 9, 9.5, 3.9],
-    [2, '', 'Trần Bảo Anh (Annie)', 'baoanh.5i3@school.edu.vn', 8, 8.5, 8, 8.5, 8, 8.5, 3.6],
-    [3, '', 'Lê Gia Bảo (Ben)', 'giabao.5i3@school.edu.vn', 8.5, 8, 9, 8.5, 8, 8.5, 3.7],
-    [4, '', 'Phạm Khánh Linh (Chloe)', 'khanhlinh.5i3@school.edu.vn', 9.5, 9, 9.5, 9, 9.5, '', 3.9],
-    [5, '', 'Hoàng Đức Minh (Leo)', 'ducminh.5i3@school.edu.vn', 7, 7.5, 8, 7, 7.5, 7.5, 3.1],
-    [6, '', 'Vũ Thảo Chi (Mia)', 'thaochi.5i3@school.edu.vn', 9, 8.5, 9, 9.5, 9, 9, 3.9],
-    [7, '', 'Đặng Nhật Nam (Noah)', 'nhatnam.5i3@school.edu.vn', includeErrorRow ? 12.5 : 5.5, 6, 6.5, 6, 5.5, 6.5, 2.5],
-    [8, '', 'Bùi Hải Anh (Sophie)', 'haianh.5i3@school.edu.vn', 8.5, 9, 8.5, 9, 8.5, 9, 3.8],
+    [1, '', 'Nguyễn Minh Anh (Annie)', `minhanh.${cidLower}@school.edu.vn`, 9, 9.5, 'E', 9, 9, 9.5, 3.9],
+    [2, '', 'Trần Bảo Anh (Annie)', `baoanh.${cidLower}@school.edu.vn`, 8, 8.5, 8, 8.5, 8, 8.5, 3.6],
+    [3, '', 'Lê Gia Bảo (Ben)', `giabao.${cidLower}@school.edu.vn`, 8.5, 8, 9, 8.5, 8, 8.5, 3.7],
+    [4, '', 'Phạm Khánh Linh (Chloe)', `khanhlinh.${cidLower}@school.edu.vn`, 9.5, 9, 9.5, 9, 9.5, '', 3.9],
+    [5, '', 'Hoàng Đức Minh (Leo)', `ducminh.${cidLower}@school.edu.vn`, 7, 7.5, 8, 7, 7.5, 7.5, 3.1],
+    [6, '', 'Vũ Thảo Chi (Mia)', `thaochi.${cidLower}@school.edu.vn`, 9, 8.5, 9, 9.5, 9, 9, 3.9],
+    [7, '', 'Đặng Nhật Nam (Noah)', `nhatnam.${cidLower}@school.edu.vn`, includeErrorRow ? 12.5 : 5.5, 6, 6.5, 6, 5.5, 6.5, 2.5],
+    [8, '', 'Bùi Hải Anh (Sophie)', `haianh.${cidLower}@school.edu.vn`, 8.5, 9, 8.5, 9, 8.5, 9, 3.8],
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(scienceRows), 'Science ESL');
 
@@ -479,20 +481,22 @@ export function buildSampleGradeWorkbookBuffer(includeErrorRow = true): ArrayBuf
 }
 
 /**
- * Tạo ArrayBuffer chuẩn OpenXML (.xlsx) cho file mẫu DanhSach_5I3.xlsx ngay tại trình duyệt.
+ * Tạo ArrayBuffer chuẩn OpenXML (.xlsx) cho file mẫu DanhSach_<CLASS>.xlsx ngay tại trình duyệt.
  */
-export function buildSampleRosterWorkbookBuffer(): ArrayBuffer {
+export function buildSampleRosterWorkbookBuffer(classIdInput = '5I3'): ArrayBuffer {
+  const cid = String(classIdInput || '5I3').trim().toUpperCase() || '5I3';
+  const cidLower = cid.toLowerCase();
   const wb = XLSX.utils.book_new();
   const rosterRows = [
     ['ClassId', 'StudentId', 'FullName', 'Password'],
-    ['5I3', 'minhanh.5i3', 'Nguyễn Minh Anh (Annie)', '482915'],
-    ['5I3', 'baoanh.5i3', 'Trần Bảo Anh (Annie)', '739204'],
-    ['5I3', 'giabao.5i3', 'Lê Gia Bảo (Ben)', '518392'],
-    ['5I3', 'khanhlinh.5i3', 'Phạm Khánh Linh (Chloe)', ''],
-    ['5I3', 'ducminh.5i3', 'Hoàng Đức Minh (Leo)', '640827'],
-    ['5I3', 'thaochi.5i3', 'Vũ Thảo Chi (Mia)', ''],
-    ['5I3', 'nhatnam.5i3', 'Đặng Nhật Nam (Noah)', '904716'],
-    ['5I3', 'haianh.5i3', 'Bùi Hải Anh (Sophie)', '357148'],
+    [cid, `minhanh.${cidLower}`, 'Nguyễn Minh Anh (Annie)', '482915'],
+    [cid, `baoanh.${cidLower}`, 'Trần Bảo Anh (Annie)', '739204'],
+    [cid, `giabao.${cidLower}`, 'Lê Gia Bảo (Ben)', '518392'],
+    [cid, `khanhlinh.${cidLower}`, 'Phạm Khánh Linh (Chloe)', ''],
+    [cid, `ducminh.${cidLower}`, 'Hoàng Đức Minh (Leo)', '640827'],
+    [cid, `thaochi.${cidLower}`, 'Vũ Thảo Chi (Mia)', ''],
+    [cid, `nhatnam.${cidLower}`, 'Đặng Nhật Nam (Noah)', '904716'],
+    [cid, `haianh.${cidLower}`, 'Bùi Hải Anh (Sophie)', '357148'],
   ];
   const ws = XLSX.utils.aoa_to_sheet(rosterRows);
   ws['!cols'] = [{ wch: 10 }, { wch: 18 }, { wch: 30 }, { wch: 14 }];

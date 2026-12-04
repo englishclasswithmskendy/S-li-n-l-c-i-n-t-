@@ -6,20 +6,28 @@ import {
   CalendarClock,
   CheckCircle2,
   Copy,
+  Crown,
   Download,
+  ExternalLink,
   Eye,
   FileSpreadsheet,
+  FolderOpen,
   ImagePlus,
   KeyRound,
   Lock,
   LogOut,
   MessageSquarePlus,
+  PlusCircle,
   RefreshCw,
+  RotateCcw,
+  School,
   Search,
   Send,
   Sparkles,
   Trash2,
   Upload,
+  UserCog,
+  UserPlus,
 } from 'lucide-react';
 import { buildAcademicSchedule } from '../core/academicCalendar';
 import {
@@ -37,7 +45,12 @@ import {
   NOTE_COLOR_STYLES,
   QUICK_COMMENT_TEMPLATES,
 } from '../core/config';
+import { ParsedBulkAccountRow } from '../core/accountBulkParser';
 import {
+  ADMIN_ROLE_LABELS,
+  AdminRole,
+  ClassSummary,
+  CreatedAccountSummary,
   formatDueCountdown,
   ResetAllMode,
   ResetAllResult,
@@ -45,6 +58,14 @@ import {
   ResetSectionResult,
   TeacherBootstrapResponse,
 } from '../core/contactBookEngine';
+import {
+  AccountSheetExportRow,
+  DEFAULT_ACCOUNTS_DRIVE_FOLDER_URL,
+  DEFAULT_ACCOUNTS_SHEET_TITLE,
+  LinkedSpreadsheetInfo,
+  loadSavedLinkedSpreadsheet,
+  saveLinkedSpreadsheetMeta,
+} from '../core/googleWorkspace';
 import {
   generateAutoFeedbackForStudents,
   GradeTopics,
@@ -64,8 +85,13 @@ import {
   StudyPlanIllustration,
   StudyPlanSourceType,
 } from '../core/studyPlanParser';
+import { BulkAccountUploadPanel } from './BulkAccountUploadPanel';
+import { GoogleSheetsSyncPanel } from './GoogleSheetsSyncPanel';
+import { TeacherAdminRolesPanel } from './TeacherAdminRolesPanel';
 import { TeacherCalendarTab } from './TeacherCalendarTab';
+import { TeacherClassesPanel } from './TeacherClassesPanel';
 import { ResetJumpTab, TeacherDataResetPanel } from './TeacherDataResetPanel';
+import { TeacherSelfPasswordModal } from './TeacherSelfPasswordModal';
 import { TeacherStudyPlanTab } from './TeacherStudyPlanTab';
 
 type TeacherTab = 'grades' | 'studyPlan' | 'comments' | 'calendar' | 'passwords';
@@ -83,6 +109,7 @@ interface TeacherPortalProps {
     message: string;
     createdStudents?: Array<{ studentId: string; fullName: string; oneTimePin: string }>;
   };
+  onDeleteGradeRecord: (recordKey: string) => { ok: boolean; message?: string };
   onAddComment: (payload: {
     content: string;
     targetType: 'ALL' | 'SELECTED';
@@ -91,6 +118,7 @@ interface TeacherPortalProps {
   onAddCommentsBatch: (
     items: Array<{ studentId: string; content: string; commentDate?: string }>
   ) => { ok: boolean; message?: string; savedCount?: number };
+  onDeleteComment: (commentId: string) => { ok: boolean; message?: string };
   onUploadCalendarDoc: (payload: {
     scope: CalendarDocScope;
     title: string;
@@ -124,6 +152,11 @@ interface TeacherPortalProps {
     illustrations: StudyPlanIllustration[];
   }) => { ok: boolean; message?: string };
   onDeleteStudyPlan: (planId: string) => { ok: boolean; message?: string };
+  onDeleteStudyPlanLesson: (payload: {
+    planId: string;
+    dayOfWeek: 2 | 3 | 4 | 5 | 6;
+    lessonId: string;
+  }) => { ok: boolean; message?: string };
   onCreateTask: (payload: {
     title: string;
     description: string;
@@ -146,6 +179,7 @@ interface TeacherPortalProps {
     taggedStudentIds: string[];
     images: Array<{ name: string; base64: string }>;
   }) => { ok: boolean; message?: string };
+  onDeletePhoto: (photoId: string) => { ok: boolean; message?: string };
   onResetStudentPin: (
     studentId: string,
     customPin: string
@@ -153,8 +187,48 @@ interface TeacherPortalProps {
   onBulkResetPins: (
     confirmPhrase: string
   ) => { ok: boolean; message?: string; results?: Array<{ fullName: string; studentId: string; oneTimePin: string }> };
+  onAddStudent: (payload: {
+    fullName: string;
+    customPin?: string;
+  }) => {
+    ok: boolean;
+    studentId?: string;
+    fullName?: string;
+    oneTimePin?: string;
+    message: string;
+  };
+  onDeleteStudent: (studentId: string) => { ok: boolean; message?: string };
+  onCreateClass: (payload: {
+    classId: string;
+    className?: string;
+    schoolYearStart?: string;
+    copySchoolCalendar?: boolean;
+    switchToNewClass?: boolean;
+  }) => { ok: boolean; classInfo?: ClassSummary; message: string };
+  onSwitchClass: (targetClassId: string) => { ok: boolean; message: string };
+  onCreateAdminAccount: (payload: {
+    username: string;
+    displayName: string;
+    adminRole: AdminRole;
+    tempPassword?: string;
+  }) => { ok: boolean; message: string; oneTimePassword?: string };
+  onUpdateAdminRole: (payload: {
+    username: string;
+    adminRole: AdminRole;
+  }) => { ok: boolean; message: string };
+  onDeleteAdminAccount: (username: string) => { ok: boolean; message: string };
+  onBulkCreateAccounts: (rows: ParsedBulkAccountRow[]) => {
+    ok: boolean;
+    createdAccounts: CreatedAccountSummary[];
+    skippedCount: number;
+    errors: string[];
+    message: string;
+  };
+  onChangeMyPassword: (currentPwd: string, newPwd: string) => { ok: boolean; message: string };
+  pendingSheetAccounts: AccountSheetExportRow[];
+  onClearPendingSheetAccounts: () => void;
   onResetClassSection: (section: ResetSectionKey) => ResetSectionResult;
-  onResetAllClassData: (payload: { mode: ResetAllMode; confirmPhrase: string }) => ResetAllResult;
+  onResetAllClassData: (payload: { mode: ResetAllMode; password: string }) => ResetAllResult;
   onLogout: () => void;
 }
 
@@ -164,33 +238,77 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
   onPreviewStudent,
   onSetSchoolYearStart,
   onSaveGrades,
+  onDeleteGradeRecord,
   onAddComment,
   onAddCommentsBatch,
+  onDeleteComment,
   onUploadCalendarDoc,
   onDeleteCalendarDoc,
   onImportPresetMilestones,
   onSaveStudyPlan,
   onUpdateStudyPlanDayEnrichment,
   onDeleteStudyPlan,
+  onDeleteStudyPlanLesson,
   onCreateTask,
   onDeleteTask,
   onCreateActivity,
   onDeleteActivity,
   onUploadPhotos,
+  onDeletePhoto,
   onResetStudentPin,
   onBulkResetPins,
+  onAddStudent,
+  onDeleteStudent,
+  onCreateClass,
+  onSwitchClass,
+  onCreateAdminAccount,
+  onUpdateAdminRole,
+  onDeleteAdminAccount,
+  onBulkCreateAccounts,
+  onChangeMyPassword,
+  pendingSheetAccounts,
+  onClearPendingSheetAccounts,
   onResetClassSection,
   onResetAllClassData,
   onLogout,
 }) => {
+  const isOwner = data.teacher.adminRole === 'OWNER';
   const [activeTab, setActiveTab] = useState<TeacherTab>('grades');
   const [calendarSubTab, setCalendarSubTab] = useState<'school' | 'tasks'>('school');
-  const [adminSubTab, setAdminSubTab] = useState<'passwords' | 'reset'>('passwords');
+  const [adminSubTab, setAdminSubTab] = useState<'passwords' | 'sheets' | 'classes' | 'reset' | 'roles'>('passwords');
+  const [showSelfPasswordModal, setShowSelfPasswordModal] = useState(false);
+  const [linkedSheet, setLinkedSheet] = useState<LinkedSpreadsheetInfo | null>(() =>
+    loadSavedLinkedSpreadsheet()
+  );
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const handleLinkedSheetChange = (next: LinkedSpreadsheetInfo | null) => {
+    setLinkedSheet(next);
+    saveLinkedSpreadsheetMeta(next);
+  };
+
+  const openGoogleSheetsPanel = () => {
+    setActiveTab('passwords');
+    setAdminSubTab('sheets');
+    setFeedback(null);
+  };
+  const [newStudentName, setNewStudentName] = useState('');
+  const [newStudentPin, setNewStudentPin] = useState('');
   const [selectedPreviewStudentId, setSelectedPreviewStudentId] = useState<string>(
     data.students[0]?.studentId || ''
   );
   const [commentStudentSearch, setCommentStudentSearch] = useState('');
+  const [savedGradeSearch, setSavedGradeSearch] = useState('');
+  const [inlineResetConfirm, setInlineResetConfirm] = useState<{
+    section: ResetSectionKey;
+    title: string;
+    detail: string;
+    count: number;
+  } | null>(null);
+  const [confirmDeleteStudent, setConfirmDeleteStudent] = useState<{
+    studentId: string;
+    fullName: string;
+  } | null>(null);
 
   useEffect(() => {
     if (data.students.length === 0) {
@@ -220,6 +338,21 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
       setSchoolYearInput(data.schoolYearStart);
     }
   }, [data.schoolYearStart]);
+
+  // Khi chuyển sang lớp học khác, dọn các bản nháp tạm để không lẫn dữ liệu giữa các lớp
+  useEffect(() => {
+    setPreview(null);
+    setAutoFeedbackDrafts([]);
+    setAutoFeedbackTexts({});
+    setSubmittedFeedbackIds({});
+    setCommentPreview(null);
+    setSelectedCommentStudents([]);
+    setPhotoTags([]);
+    setPendingImages([]);
+    setCustomPins({});
+    setInlineResetConfirm(null);
+    setConfirmDeleteStudent(null);
+  }, [data.teacher.classId]);
 
   const schedule = useMemo(
     () => buildAcademicSchedule(schoolYearInput),
@@ -330,8 +463,13 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
 
   const handleLoadSampleExcel = () => {
     setFeedback(null);
-    const buf = buildSampleGradeWorkbookBuffer(true);
-    const parsed = parseGradeWorkbookBuffer(buf, '2026-2027_5I3_term_2.xlsx', studentNameMap);
+    const classCode = data.teacher.classId || '5I3';
+    const buf = buildSampleGradeWorkbookBuffer(true, classCode);
+    const parsed = parseGradeWorkbookBuffer(
+      buf,
+      `2026-2027_${classCode}_term_2.xlsx`,
+      studentNameMap
+    );
     applyParsedGradePreview(parsed);
   };
 
@@ -674,7 +812,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
 
   const handleResetAllAction = (payload: {
     mode: ResetAllMode;
-    confirmPhrase: string;
+    password: string;
   }): ResetAllResult => {
     const res = onResetAllClassData(payload);
     if (res.ok) {
@@ -693,6 +831,25 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
       setFeedback({ type: 'ok', text: res.message });
     }
     return res;
+  };
+
+  const handleAddStudentSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = onAddStudent({
+      fullName: newStudentName,
+      customPin: newStudentPin,
+    });
+    if (!res.ok) {
+      setFeedback({ type: 'err', text: res.message });
+      return;
+    }
+    setNewStudentName('');
+    setNewStudentPin('');
+    setCopiedOneTime(false);
+    if (res.fullName && res.oneTimePin) {
+      setOneTimeModal([{ fullName: res.fullName, oneTimePin: res.oneTimePin }]);
+    }
+    setFeedback({ type: 'ok', text: res.message });
   };
 
   const handleJumpFromReset = (tab: ResetJumpTab, subTab?: 'school' | 'tasks') => {
@@ -719,27 +876,136 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
     >
       {/* Header Giáo viên + Thanh xem trực tiếp giao diện học sinh */}
       <section className="rounded-3xl bg-white border border-pink-200 p-5 shadow-[0_10px_28px_rgba(219,39,119,0.07)] mb-5 space-y-4">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-xs font-bold text-pink-600">
-              👩‍🏫 Chế độ Giáo viên · Lớp {data.teacher.classId}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-pink-600">
+                👩‍🏫 Chế độ Giáo viên · Lớp {data.teacher.classId}
+              </span>
+              <span
+                data-testid="teacher-role-badge"
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  isOwner
+                    ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                    : data.teacher.adminRole === 'TEACHER_ADMIN'
+                    ? 'bg-sky-100 text-sky-900 border border-sky-200'
+                    : 'bg-teal-100 text-teal-900 border border-teal-200'
+                }`}
+              >
+                {isOwner ? (
+                  <>
+                    <Crown className="w-3 h-3" aria-hidden="true" />
+                    Owner
+                  </>
+                ) : (
+                  <>
+                    <UserCog className="w-3 h-3" aria-hidden="true" />
+                    {ADMIN_ROLE_LABELS[data.teacher.adminRole]}
+                  </>
+                )}
+              </span>
             </div>
-            <h1 className="text-lg sm:text-xl font-bold text-[#3b1d2e] truncate">
+            <h1 className="text-lg sm:text-xl font-bold text-[#3b1d2e] truncate mt-0.5">
               {data.teacher.displayName}
             </h1>
             <div className="text-xs font-semibold text-[#7c5268] tabular-nums">
               {data.students.length} học sinh · {data.studyPlans.length} kế hoạch tuần · {data.gradeCount} bảng điểm môn · {data.calendarDocs.length} file lịch · {data.tasks.length} nhiệm vụ
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-3.5 py-2 text-xs font-bold text-pink-800 hover:bg-pink-200 transition-colors min-h-[42px] whitespace-nowrap shrink-0"
-          >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            Thoát
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="header-google-sheet-btn"
+              onClick={openGoogleSheetsPanel}
+              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white transition-colors min-h-[42px] whitespace-nowrap shadow-xs"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+              {linkedSheet ? 'Google Sheet ✓' : 'Google Sheet'}
+              {pendingSheetAccounts.length > 0 && (
+                <span className="rounded-full bg-white text-emerald-800 px-1.5 py-0.5 text-[10px] font-extrabold leading-none">
+                  {pendingSheetAccounts.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              data-testid="header-change-password-btn"
+              onClick={() => setShowSelfPasswordModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-purple-100 hover:bg-purple-200 px-3.5 py-2 text-xs font-bold text-purple-900 transition-colors min-h-[42px] whitespace-nowrap"
+            >
+              <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+              Đổi mật khẩu
+            </button>
+            {isOwner && (
+              <button
+                type="button"
+                data-testid="header-create-class-btn"
+                onClick={() => {
+                  setActiveTab('passwords');
+                  setAdminSubTab('classes');
+                  setFeedback(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 hover:bg-amber-200 px-3.5 py-2 text-xs font-bold text-amber-900 transition-colors min-h-[42px] whitespace-nowrap"
+              >
+                <PlusCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                Tạo lớp mới
+              </button>
+            )}
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('passwords');
+                  setAdminSubTab('reset');
+                  setFeedback(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 hover:bg-rose-200 px-3.5 py-2 text-xs font-bold text-rose-800 transition-colors min-h-[42px] whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset / Xóa toàn bộ
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-3.5 py-2 text-xs font-bold text-pink-800 hover:bg-pink-200 transition-colors min-h-[42px] whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              Thoát
+            </button>
+          </div>
         </div>
+
+        {/* Thanh chuyển nhanh giữa các lớp học */}
+        {data.classes.length > 1 && (
+          <div className="pt-3.5 border-t border-pink-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#9d174d] shrink-0">
+              <School className="w-4 h-4 text-pink-600" aria-hidden="true" />
+              <span>Chuyển nhanh lớp học ({data.classes.length} lớp):</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Chọn lớp học đang quản lý"
+                data-testid="teacher-class-switcher"
+                value={data.teacher.classId}
+                onChange={(e) => {
+                  const nextClass = e.target.value;
+                  if (nextClass !== data.teacher.classId) {
+                    const res = onSwitchClass(nextClass);
+                    setFeedback({ type: res.ok ? 'ok' : 'err', text: res.message });
+                  }
+                }}
+                className="min-h-[40px] rounded-full border-2 border-pink-200 bg-[#fffafd] px-3.5 py-1.5 text-xs font-bold text-[#3b1d2e] focus:border-pink-500 focus:bg-white focus:outline-none"
+              >
+                {data.classes.map((cls) => (
+                  <option key={cls.classId} value={cls.classId}>
+                    {cls.className || `Lớp ${cls.classId}`} ({cls.classId}) · {cls.studentCount} HS
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
 
         {/* Chọn học sinh bất kỳ trong lớp để xem đúng giao diện đang hiển thị cho phụ huynh */}
         {data.students.length > 0 && (
@@ -776,6 +1042,76 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
             </div>
           </div>
         )}
+
+        {/* Thanh trạng thái & truy cập nhanh Google Sheet "Tài khoản sổ liên lạc điện tử" */}
+        <div
+          data-testid="header-google-sheet-banner"
+          className="pt-3.5 border-t border-pink-100 flex flex-col md:flex-row md:items-center justify-between gap-2.5"
+        >
+          <div className="flex items-start sm:items-center gap-2 text-xs font-bold text-emerald-950 min-w-0">
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+            {linkedSheet ? (
+              <span className="truncate">
+                Google Sheet đã liên kết: <strong className="text-emerald-800">“{linkedSheet.title}”</strong>
+                {pendingSheetAccounts.length > 0 && (
+                  <span className="text-amber-700"> · {pendingSheetAccounts.length} tài khoản mới chờ ghi</span>
+                )}
+              </span>
+            ) : (
+              <span>
+                Google Sheet <strong className="text-emerald-800">“{DEFAULT_ACCOUNTS_SHEET_TITLE}”</strong>:{' '}
+                <span className="font-semibold text-[#5c364b]">
+                  Chưa liên kết file — nhấn nút bên phải để đăng nhập Google &amp; tạo trực tiếp trong Drive của cô.
+                </span>
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {linkedSheet ? (
+              <>
+                <a
+                  href={linkedSheet.spreadsheetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="header-open-linked-sheet-link"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] rounded-full bg-emerald-600 hover:bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white transition-colors whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  Mở Google Sheet
+                </a>
+                <button
+                  type="button"
+                  onClick={openGoogleSheetsPanel}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] rounded-full bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 px-3.5 py-1.5 text-xs font-bold text-emerald-900 transition-colors whitespace-nowrap"
+                >
+                  Đồng bộ tài khoản ({pendingSheetAccounts.length})
+                </button>
+              </>
+            ) : (
+              <>
+                <a
+                  href={DEFAULT_ACCOUNTS_DRIVE_FOLDER_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="header-drive-folder-link"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] rounded-full bg-white border border-emerald-300 hover:bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 transition-colors whitespace-nowrap"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                  Thư mục Drive đích
+                </a>
+                <button
+                  type="button"
+                  data-testid="header-connect-sheet-cta"
+                  onClick={openGoogleSheetsPanel}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] rounded-full bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 text-xs font-bold text-white transition-colors whitespace-nowrap shadow-xs"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                  Kết nối &amp; Tạo Google Sheet ngay →
+                </button>
+              </>
+            )}
+          </div>
+        </div>
       </section>
 
       {feedback && (
@@ -922,7 +1258,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                 onClick={handleLoadSampleExcel}
                 className="rounded-full bg-pink-100 hover:bg-pink-200 px-5 py-3 text-sm font-bold text-pink-800 transition-colors min-h-[54px] whitespace-nowrap"
               >
-                Thử file mẫu 2026-2027_5I3_term_2.xlsx
+                Thử file mẫu 2026-2027_{data.teacher.classId}_term_2.xlsx
               </button>
             </div>
 
@@ -1276,6 +1612,137 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
               </section>
             );
           })()}
+
+          {/* Bảng điểm đã lưu của lớp (Xóa từng dòng điểm + Reset / Xóa tất cả điểm) */}
+          <section className="rounded-3xl bg-white border border-pink-200 p-5 sm:p-6 shadow-[0_8px_24px_rgba(219,39,119,0.06)] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-[#9d174d]">
+                  📋 Bảng điểm đã lưu lớp {data.teacher.classId} ({data.grades.length} dòng)
+                </h2>
+                <p className="text-xs font-semibold text-[#7c5268] mt-0.5">
+                  Bấm biểu tượng thùng rác cạnh từng dòng điểm không cần thiết để xóa ngay.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!isOwner || data.grades.length === 0}
+                onClick={() =>
+                  setInlineResetConfirm({
+                    section: 'grades',
+                    title: `Reset & Xóa tất cả Điểm lớp ${data.teacher.classId}`,
+                    detail: `Xóa toàn bộ ${data.grades.length} dòng điểm đã lưu của lớp ${data.teacher.classId}? Danh sách học sinh vẫn được giữ nguyên.`,
+                    count: data.grades.length,
+                  })
+                }
+                aria-label={`Reset và xóa tất cả bảng điểm lớp ${data.teacher.classId}`}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                  !isOwner || data.grades.length === 0
+                    ? 'bg-pink-50 text-[#a37d92] cursor-not-allowed'
+                    : 'bg-rose-100 hover:bg-rose-200 text-rose-800'
+                }`}
+              >
+                {!isOwner ? (
+                  <>
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    Reset điểm (Chỉ Owner)
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    Reset / Xóa tất cả điểm
+                  </>
+                )}
+              </button>
+            </div>
+
+            {data.grades.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-pink-200 bg-[#fffafd] px-4 py-5 text-center text-xs font-semibold text-[#7c5268]">
+                Chưa có dòng điểm nào được lưu cho lớp {data.teacher.classId}.
+              </div>
+            ) : (
+              <>
+                <div className="relative">
+                  <Search
+                    className="w-3.5 h-3.5 text-[#7c5268] absolute left-3.5 top-1/2 -translate-y-1/2"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    aria-label="Lọc bảng điểm theo tên học sinh hoặc môn học"
+                    value={savedGradeSearch}
+                    onChange={(e) => setSavedGradeSearch(e.target.value)}
+                    placeholder="Lọc theo tên học sinh, môn học hoặc học kỳ..."
+                    className="w-full min-h-[40px] rounded-full border border-pink-200 bg-[#fffafd] pl-9 pr-3.5 py-1.5 text-xs font-semibold text-[#3b1d2e] focus:border-pink-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div className="overflow-x-auto rounded-2xl border border-pink-100">
+                  <table className="w-full text-left text-xs tabular-nums">
+                    <thead className="bg-pink-50 text-[#9d174d]">
+                      <tr>
+                        <th className="px-3 py-2.5 font-bold">Học sinh</th>
+                        <th className="px-3 py-2.5 font-bold">Môn · Kỳ</th>
+                        <th className="px-2 py-2.5 font-bold">TX1</th>
+                        <th className="px-2 py-2.5 font-bold">TX2</th>
+                        <th className="px-2 py-2.5 font-bold">GK</th>
+                        <th className="px-2 py-2.5 font-bold">CK</th>
+                        <th className="px-2 py-2.5 font-bold text-right">Xóa</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-pink-100 bg-white">
+                      {data.grades
+                        .filter((g) => {
+                          const q = savedGradeSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          const stName = (studentNameMap[g.studentId.toLowerCase()] || g.studentId).toLowerCase();
+                          return (
+                            stName.includes(q) ||
+                            g.subject.toLowerCase().includes(q) ||
+                            g.term.toLowerCase().includes(q)
+                          );
+                        })
+                        .slice(0, 40)
+                        .map((g) => {
+                          const stName = studentNameMap[g.studentId.toLowerCase()] || g.studentId;
+                          return (
+                            <tr key={g.recordKey}>
+                              <td className="px-3 py-2 font-semibold text-[#3b1d2e] whitespace-nowrap">
+                                {stName}
+                              </td>
+                              <td className="px-3 py-2 text-[#6b4258]">
+                                <div className="font-bold text-[#3b1d2e]">{g.subject}</div>
+                                <div className="text-[10px] font-semibold text-[#8c4b6a]">{g.term}</div>
+                              </td>
+                              <td className="px-2 py-2">{g.cw1 === '' ? '–' : g.cw1}</td>
+                              <td className="px-2 py-2">{g.cw2 === '' ? '–' : g.cw2}</td>
+                              <td className="px-2 py-2 font-bold">{g.midTerm === '' ? '–' : g.midTerm}</td>
+                              <td className="px-2 py-2 font-bold">{g.finalScore === '' ? '–' : g.finalScore}</td>
+                              <td className="px-2 py-2 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const res = onDeleteGradeRecord(g.recordKey);
+                                    setFeedback({
+                                      type: res.ok ? 'ok' : 'err',
+                                      text: res.message || (res.ok ? 'Đã xóa dòng điểm.' : 'Không xóa được.'),
+                                    });
+                                  }}
+                                  aria-label={`Xóa dòng điểm ${g.subject} của ${stName}`}
+                                  title="Xóa dòng điểm này"
+                                  className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-full text-rose-600 hover:bg-rose-100 transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </section>
         </div>
       )}
 
@@ -1636,31 +2103,92 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
           </div>
 
           <section className="lg:col-span-5 rounded-3xl bg-white border border-pink-200 p-5 shadow-[0_8px_24px_rgba(219,39,119,0.06)] space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-[#9d174d]">Nhận xét đã gửi gần đây</h3>
-              <span className="text-xs font-bold text-[#8c4b6a] tabular-nums">
-                {data.comments.length} mục
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-[#9d174d]">
+                  Nhận xét đã gửi ({data.comments.length})
+                </h3>
+                <p className="text-[11px] font-semibold text-[#7c5268]">
+                  Bấm biểu tượng thùng rác cạnh từng nhận xét không cần thiết để xóa.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!isOwner || data.comments.length === 0}
+                onClick={() =>
+                  setInlineResetConfirm({
+                    section: 'comments',
+                    title: `Reset & Xóa tất cả Nhận xét lớp ${data.teacher.classId}`,
+                    detail: `Xóa sạch toàn bộ ${data.comments.length} nhận xét đã gửi của lớp ${data.teacher.classId}?`,
+                    count: data.comments.length,
+                  })
+                }
+                aria-label={`Reset và xóa tất cả nhận xét lớp ${data.teacher.classId}`}
+                className={`inline-flex items-center justify-center gap-1 min-h-[36px] rounded-full px-3 py-1.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                  !isOwner || data.comments.length === 0
+                    ? 'bg-pink-50 text-[#a37d92] cursor-not-allowed'
+                    : 'bg-rose-100 hover:bg-rose-200 text-rose-800'
+                }`}
+              >
+                {!isOwner ? (
+                  <>
+                    <Lock className="w-3 h-3" aria-hidden="true" />
+                    Chỉ Owner
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                    Reset / Xóa tất cả
+                  </>
+                )}
+              </button>
             </div>
-            <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
-              {data.comments.slice(0, 12).map((c) => {
-                const targetLabel =
-                  c.targetType === 'ALL'
-                    ? 'Cả lớp'
-                    : c.studentIds.length === 1
-                    ? `Riêng bé ${studentNameMap[c.studentIds[0]] || c.studentIds[0]}`
-                    : `Riêng ${c.studentIds.length} bé`;
-                return (
-                  <div key={c.id} className="rounded-2xl bg-[#fff7fa] border border-pink-100 p-3.5">
-                    <div className="text-xs font-bold text-[#be185d] mb-1">{targetLabel}</div>
-                    <p className="text-sm font-medium text-[#3b1d2e] leading-relaxed">{c.content}</p>
-                    <div className="mt-1.5 text-[11px] font-semibold text-[#7c5268] tabular-nums">
-                      {c.authorName} · {c.createdAt.slice(0, 10)}
+            {data.comments.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-pink-200 bg-[#fffafd] px-4 py-6 text-center text-xs font-semibold text-[#7c5268]">
+                Chưa có nhận xét nào trong lớp {data.teacher.classId}.
+              </div>
+            ) : (
+              <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+                {data.comments.slice(0, 20).map((c) => {
+                  const targetLabel =
+                    c.targetType === 'ALL'
+                      ? 'Cả lớp'
+                      : c.studentIds.length === 1
+                      ? `Riêng bé ${studentNameMap[c.studentIds[0]] || c.studentIds[0]}`
+                      : `Riêng ${c.studentIds.length} bé`;
+                  return (
+                    <div
+                      key={c.id}
+                      data-testid={`comment-row-${c.id}`}
+                      className="rounded-2xl bg-[#fff7fa] border border-pink-100 p-3.5 flex items-start justify-between gap-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-[#be185d] mb-1">{targetLabel}</div>
+                        <p className="text-sm font-medium text-[#3b1d2e] leading-relaxed">{c.content}</p>
+                        <div className="mt-1.5 text-[11px] font-semibold text-[#7c5268] tabular-nums">
+                          {c.authorName} · {c.createdAt.slice(0, 10)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = onDeleteComment(c.id);
+                          setFeedback({
+                            type: res.ok ? 'ok' : 'err',
+                            text: res.message || (res.ok ? 'Đã xóa nhận xét.' : 'Không xóa được.'),
+                          });
+                        }}
+                        aria-label={`Xóa nhận xét ${targetLabel}: ${c.content.slice(0, 30)}`}
+                        title="Xóa nhận xét này"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-full text-rose-600 hover:bg-rose-100 shrink-0 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
         </div>
       )}
@@ -1670,9 +2198,12 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
         <TeacherStudyPlanTab
           classId={data.teacher.classId}
           studyPlans={data.studyPlans}
+          isOwner={isOwner}
           onSaveStudyPlan={onSaveStudyPlan}
           onUpdateDayEnrichment={onUpdateStudyPlanDayEnrichment}
           onDeleteStudyPlan={onDeleteStudyPlan}
+          onDeleteStudyPlanLesson={onDeleteStudyPlanLesson}
+          onResetStudyPlans={() => handleResetSectionAction('studyPlans')}
           onFeedback={setFeedback}
         />
       )}
@@ -1718,12 +2249,16 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
               classId={data.teacher.classId}
               calendarDocs={data.calendarDocs}
               activities={data.activities}
+              tasks={data.tasks}
+              isOwner={isOwner}
               resolveDocUrl={resolveCalendarDocUrl}
               onUploadCalendarDoc={onUploadCalendarDoc}
               onDeleteCalendarDoc={onDeleteCalendarDoc}
               onCreateActivity={onCreateActivity}
               onImportPresetMilestones={onImportPresetMilestones}
               onDeleteActivity={onDeleteActivity}
+              onDeleteTask={onDeleteTask}
+              onResetSection={(sectionKey) => handleResetSectionAction(sectionKey)}
               onFeedback={setFeedback}
             />
           )}
@@ -1733,7 +2268,41 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Cột 1: Đăng nhiệm vụ tuần */}
             <section className="rounded-3xl bg-white border border-pink-200 p-5 sm:p-6 shadow-[0_8px_24px_rgba(219,39,119,0.06)] space-y-4">
-              <h2 className="text-lg font-bold text-[#9d174d]">📝 Đăng nhiệm vụ tuần (cả lớp thấy)</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-[#9d174d]">
+                  📝 Đăng nhiệm vụ tuần ({data.tasks.length})
+                </h2>
+                <button
+                  type="button"
+                  disabled={!isOwner || data.tasks.length === 0}
+                  onClick={() =>
+                    setInlineResetConfirm({
+                      section: 'tasks',
+                      title: `Reset & Xóa tất cả Nhiệm vụ tuần lớp ${data.teacher.classId}`,
+                      detail: `Xóa toàn bộ ${data.tasks.length} nhiệm vụ tuần đã đăng của lớp ${data.teacher.classId}?`,
+                      count: data.tasks.length,
+                    })
+                  }
+                  aria-label={`Reset và xóa tất cả nhiệm vụ tuần lớp ${data.teacher.classId}`}
+                  className={`inline-flex items-center justify-center gap-1 min-h-[36px] rounded-full px-3 py-1.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                    !isOwner || data.tasks.length === 0
+                      ? 'bg-pink-50 text-[#a37d92] cursor-not-allowed'
+                      : 'bg-rose-100 hover:bg-rose-200 text-rose-800'
+                  }`}
+                >
+                  {!isOwner ? (
+                    <>
+                      <Lock className="w-3 h-3" aria-hidden="true" />
+                      Chỉ Owner
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                      Reset / Xóa tất cả
+                    </>
+                  )}
+                </button>
+              </div>
             <form onSubmit={handleSubmitTask} className="space-y-3.5">
               <div>
                 <label htmlFor="task-title" className="block text-xs font-bold text-[#7c5268] mb-1">
@@ -1830,7 +2399,41 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
 
           {/* Cột 2: Tải ảnh lớp học (nén 1280px + gắn thẻ) */}
           <section className="rounded-3xl bg-white border border-pink-200 p-5 sm:p-6 shadow-[0_8px_24px_rgba(219,39,119,0.06)] space-y-4">
-            <h2 className="text-lg font-bold text-[#9d174d]">📷 Đăng ảnh lớp học (tự nén 1280px)</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-[#9d174d]">
+                📷 Đăng ảnh lớp học ({data.photos.length})
+              </h2>
+              <button
+                type="button"
+                disabled={!isOwner || data.photos.length === 0}
+                onClick={() =>
+                  setInlineResetConfirm({
+                    section: 'photos',
+                    title: `Reset & Xóa tất cả Ảnh lớp ${data.teacher.classId}`,
+                    detail: `Xóa toàn bộ ${data.photos.length} ảnh lớp học đã đăng của lớp ${data.teacher.classId}?`,
+                    count: data.photos.length,
+                  })
+                }
+                aria-label={`Reset và xóa tất cả ảnh lớp ${data.teacher.classId}`}
+                className={`inline-flex items-center justify-center gap-1 min-h-[36px] rounded-full px-3 py-1.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                  !isOwner || data.photos.length === 0
+                    ? 'bg-pink-50 text-[#a37d92] cursor-not-allowed'
+                    : 'bg-rose-100 hover:bg-rose-200 text-rose-800'
+                }`}
+              >
+                {!isOwner ? (
+                  <>
+                    <Lock className="w-3 h-3" aria-hidden="true" />
+                    Chỉ Owner
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                    Reset / Xóa tất cả
+                  </>
+                )}
+              </button>
+            </div>
             <p className="text-xs font-semibold text-[#7c5268]">
               Ảnh tự nén cạnh dài 1280px ngay trên máy, lưu riêng tư và chỉ hiển thị với đúng phụ huynh của các bé được gắn thẻ.
             </p>
@@ -1900,6 +2503,39 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                 Lưu ảnh riêng tư cho bé đã gắn thẻ 📷
               </button>
             </form>
+
+            {data.photos.length > 0 && (
+              <div className="pt-3 border-t border-pink-100 space-y-2">
+                {data.photos.map((p) => (
+                  <div
+                    key={p.id}
+                    className="rounded-2xl bg-[#fff7fa] border border-pink-100 px-3.5 py-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#3b1d2e] truncate">{p.caption}</div>
+                      <div className="text-xs font-semibold text-[#7c5268] tabular-nums">
+                        Gắn thẻ {p.taggedStudentIds.length} bé · {p.createdAt.slice(0, 10)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = onDeletePhoto(p.id);
+                        setFeedback({
+                          type: res.ok ? 'ok' : 'err',
+                          text: res.message || (res.ok ? 'Đã xóa ảnh.' : 'Không xóa được.'),
+                        });
+                      }}
+                      aria-label={`Xóa ảnh ${p.caption}`}
+                      title="Xóa ảnh này"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-rose-600 hover:bg-rose-100 shrink-0 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
               </div>
             </div>
@@ -1907,13 +2543,13 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
         </div>
       )}
 
-      {/* ==================== TAB 5: QUẢN TRỊ (PASSWORD & RESET DỮ LIỆU) ==================== */}
+      {/* ==================== TAB 5: QUẢN TRỊ (PASSWORD, RESET DỮ LIỆU & PHÂN QUYỀN OWNER) ==================== */}
       {activeTab === 'passwords' && (
         <div className="space-y-4">
           <div
             role="tablist"
             aria-label="Chức năng quản trị lớp học"
-            className="inline-flex w-full sm:w-auto rounded-full bg-white border border-pink-200 p-1 shadow-[0_6px_18px_rgba(219,39,119,0.06)] gap-1"
+            className="flex flex-wrap sm:inline-flex w-full sm:w-auto rounded-2xl sm:rounded-full bg-white border border-pink-200 p-1 shadow-[0_6px_18px_rgba(219,39,119,0.06)] gap-1"
           >
             <button
               type="button"
@@ -1923,13 +2559,47 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                 setAdminSubTab('passwords');
                 setFeedback(null);
               }}
-              className={`flex-1 sm:flex-none min-h-[42px] rounded-full px-4 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+              className={`flex-1 sm:flex-none min-h-[42px] rounded-xl sm:rounded-full px-3.5 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
                 adminSubTab === 'passwords'
                   ? 'bg-pink-600 text-white shadow-xs'
                   : 'text-[#7c5268] hover:bg-pink-50 hover:text-pink-700'
               }`}
             >
-              🔑 Password học sinh ({data.students.length})
+              🔑 Password & HS ({data.students.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="admin-subtab-sheets"
+              aria-selected={adminSubTab === 'sheets'}
+              onClick={() => {
+                setAdminSubTab('sheets');
+                setFeedback(null);
+              }}
+              className={`flex-1 sm:flex-none min-h-[42px] rounded-xl sm:rounded-full px-3.5 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+                adminSubTab === 'sheets'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-[#7c5268] hover:bg-emerald-50 hover:text-emerald-800'
+              }`}
+            >
+              📤 Tạo hàng loạt &amp; Google Sheet
+              {pendingSheetAccounts.length > 0 ? ` (${pendingSheetAccounts.length})` : ''}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={adminSubTab === 'classes'}
+              onClick={() => {
+                setAdminSubTab('classes');
+                setFeedback(null);
+              }}
+              className={`flex-1 sm:flex-none min-h-[42px] rounded-xl sm:rounded-full px-3.5 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+                adminSubTab === 'classes'
+                  ? 'bg-[#1c314e] text-white shadow-xs'
+                  : 'text-[#7c5268] hover:bg-slate-100 hover:text-[#1c314e]'
+              }`}
+            >
+              🏫 Lớp học ({data.classes.length})
             </button>
             <button
               type="button"
@@ -1939,23 +2609,73 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                 setAdminSubTab('reset');
                 setFeedback(null);
               }}
-              className={`flex-1 sm:flex-none min-h-[42px] rounded-full px-4 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+              className={`flex-1 sm:flex-none min-h-[42px] rounded-xl sm:rounded-full px-3.5 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
                 adminSubTab === 'reset'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'text-[#7c5268] hover:bg-rose-50 hover:text-rose-700'
               }`}
             >
-              🧹 Reset & Xóa dữ liệu
+              🧹 Reset &amp; Xóa
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="admin-subtab-roles"
+              aria-selected={adminSubTab === 'roles'}
+              onClick={() => {
+                setAdminSubTab('roles');
+                setFeedback(null);
+              }}
+              className={`flex-1 sm:flex-none min-h-[42px] rounded-xl sm:rounded-full px-3.5 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+                adminSubTab === 'roles'
+                  ? 'bg-amber-600 text-white shadow-xs'
+                  : 'text-[#7c5268] hover:bg-amber-50 hover:text-amber-800'
+              }`}
+            >
+              👑 Phân quyền ({data.admins.length})
             </button>
           </div>
+
+          {pendingSheetAccounts.length > 0 && adminSubTab !== 'sheets' && (
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-bold text-emerald-950">
+              <span>
+                Đang có <strong>{pendingSheetAccounts.length} tài khoản &amp; mật khẩu mới</strong> chờ ghi về Google Sheet “Tài khoản sổ liên lạc điện tử”.
+              </span>
+              <button
+                type="button"
+                onClick={() => setAdminSubTab('sheets')}
+                className="rounded-full bg-emerald-600 hover:bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white whitespace-nowrap self-start sm:self-center"
+              >
+                Mở đồng bộ Google Sheet →
+              </button>
+            </div>
+          )}
+
+          {adminSubTab === 'sheets' && (
+            <div className="space-y-5">
+              <GoogleSheetsSyncPanel
+                pendingAccounts={pendingSheetAccounts}
+                onClearPendingAccounts={onClearPendingSheetAccounts}
+                onFeedback={setFeedback}
+                linkedSheet={linkedSheet}
+                onLinkedSheetChange={handleLinkedSheetChange}
+              />
+              <BulkAccountUploadPanel
+                classId={data.teacher.classId}
+                isOwner={isOwner}
+                onBulkCreateAccounts={onBulkCreateAccounts}
+                onFeedback={setFeedback}
+              />
+            </div>
+          )}
 
           {adminSubTab === 'passwords' && (
             <section className="rounded-3xl bg-white border border-pink-200 p-5 sm:p-6 shadow-[0_8px_24px_rgba(219,39,119,0.06)] space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-bold text-[#9d174d]">🔑 Quản lý Password học sinh</h2>
+                  <h2 className="text-lg font-bold text-[#9d174d]">🔑 Quản lý Học sinh & Password · Lớp {data.teacher.classId}</h2>
                   <p className="text-xs font-semibold text-[#7c5268] mt-0.5">
-                    Đặt lại Password cho từng bé sẽ mở khóa tài khoản ngay lập tức. Password mới chỉ hiện duy nhất 1 lần.
+                    Thêm học sinh trực tiếp hoặc đặt lại Password từng bé. Password mới chỉ hiện duy nhất 1 lần.
                   </p>
                 </div>
                 <button
@@ -1969,13 +2689,64 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                 </button>
               </div>
 
+              {/* Form thêm học sinh mới trực tiếp vào lớp hiện tại */}
+              <form
+                onSubmit={handleAddStudentSubmit}
+                className="rounded-2xl bg-[#fff7fa] border border-pink-200 p-4 flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
+              >
+                <div className="flex-1 min-w-0">
+                  <label
+                    htmlFor="add-student-fullname"
+                    className="block text-xs font-bold text-[#7c5268] mb-1"
+                  >
+                    Thêm học sinh mới vào lớp {data.teacher.classId}
+                  </label>
+                  <input
+                    id="add-student-fullname"
+                    data-testid="add-student-name-input"
+                    type="text"
+                    required
+                    value={newStudentName}
+                    onChange={(e) => setNewStudentName(e.target.value)}
+                    placeholder="Họ và tên (có thể kèm biệt danh, VD: Trần Gia Huy (Lucas))"
+                    className="w-full min-h-[42px] rounded-full border-2 border-pink-200 bg-white px-4 py-1.5 text-xs sm:text-sm font-semibold text-[#3b1d2e] focus:border-pink-500 focus:outline-none"
+                  />
+                </div>
+                <div className="sm:w-44">
+                  <label
+                    htmlFor="add-student-pin"
+                    className="block text-xs font-bold text-[#7c5268] mb-1"
+                  >
+                    Password (tùy chọn)
+                  </label>
+                  <input
+                    id="add-student-pin"
+                    data-testid="add-student-pin-input"
+                    type="text"
+                    inputMode="numeric"
+                    value={newStudentPin}
+                    onChange={(e) => setNewStudentPin(e.target.value)}
+                    placeholder="Trống = tự tạo 6 số"
+                    className="w-full min-h-[42px] rounded-full border-2 border-pink-200 bg-white px-3.5 py-1.5 text-xs font-bold tabular-nums text-[#3b1d2e] focus:border-pink-500 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  data-testid="add-student-submit-btn"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-pink-600 hover:bg-pink-700 px-5 py-2 text-xs font-bold text-white min-h-[42px] whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <UserPlus className="w-4 h-4" aria-hidden="true" />
+                  Thêm học sinh
+                </button>
+              </form>
+
               {data.students.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-pink-200 bg-[#fffafd] p-6 text-center space-y-3">
                   <p className="text-sm font-bold text-[#3b1d2e]">
                     Chưa có học sinh nào trong lớp {data.teacher.classId}
                   </p>
                   <p className="text-xs font-medium text-[#7c5268] max-w-md mx-auto">
-                    Cô hãy vào mục <strong>Nhập điểm</strong> và tải lên file Excel điểm có cột Họ và tên để hệ thống tự động tạo danh sách học sinh và cấp Password ngay.
+                    Cô có thể thêm từng học sinh ngay ở khung phía trên, hoặc sang mục <strong>Nhập điểm</strong> để tải lên file Excel điểm tự động tạo danh sách cả lớp.
                   </p>
                   <button
                     type="button"
@@ -2030,6 +2801,22 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                         >
                           Đặt lại
                         </button>
+                        {isOwner && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDeleteStudent({
+                                studentId: s.studentId,
+                                fullName: s.fullName,
+                              })
+                            }
+                            aria-label={`Xóa học sinh ${s.fullName}`}
+                            title="Xóa học sinh này khỏi lớp"
+                            className="min-h-[42px] min-w-[42px] rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -2038,12 +2825,33 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
             </section>
           )}
 
+          {adminSubTab === 'classes' && (
+            <TeacherClassesPanel
+              data={data}
+              onCreateClass={onCreateClass}
+              onSwitchClass={onSwitchClass}
+              onFeedback={setFeedback}
+            />
+          )}
+
           {adminSubTab === 'reset' && (
             <TeacherDataResetPanel
               data={data}
               onResetSection={handleResetSectionAction}
               onResetAll={handleResetAllAction}
               onNavigateTab={handleJumpFromReset}
+            />
+          )}
+
+          {adminSubTab === 'roles' && (
+            <TeacherAdminRolesPanel
+              data={data}
+              onAddStudent={onAddStudent}
+              onCreateAdminAccount={onCreateAdminAccount}
+              onUpdateAdminRole={onUpdateAdminRole}
+              onDeleteAdminAccount={onDeleteAdminAccount}
+              onOpenSelfPasswordModal={() => setShowSelfPasswordModal(true)}
+              onFeedback={setFeedback}
             />
           )}
         </div>
@@ -2142,8 +2950,125 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                 Đã lưu · Đóng
               </button>
             </div>
+            {pendingSheetAccounts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOneTimeModal(null);
+                  openGoogleSheetsPanel();
+                }}
+                className="mt-2.5 w-full min-h-[42px] rounded-full bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs sm:text-sm font-bold text-white inline-flex items-center justify-center gap-1.5"
+              >
+                <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+                Ghi {pendingSheetAccounts.length} tài khoản về Google Sheet ngay →
+              </button>
+            )}
           </div>
         </div>
+      )}
+
+      {/* Modal xác nhận Reset trực tiếp trong từng mục (Điểm / Nhận xét / Nhiệm vụ / Ảnh) */}
+      {inlineResetConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inline-reset-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#3b1d2e]/65 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white border-2 border-rose-200 p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-rose-700" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 id="inline-reset-modal-title" className="text-lg font-bold text-rose-900">
+                  {inlineResetConfirm.title}
+                </h3>
+                <p className="mt-1 text-sm font-medium text-[#5c364b] leading-relaxed">
+                  {inlineResetConfirm.detail}
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  handleResetSectionAction(inlineResetConfirm.section);
+                  setInlineResetConfirm(null);
+                }}
+                className="flex-1 min-h-[44px] rounded-full bg-rose-600 hover:bg-rose-700 px-4 py-2 text-sm font-bold text-white"
+              >
+                Xóa ngay ({inlineResetConfirm.count})
+              </button>
+              <button
+                type="button"
+                onClick={() => setInlineResetConfirm(null)}
+                className="min-h-[44px] rounded-full bg-pink-100 hover:bg-pink-200 px-5 py-2 text-sm font-bold text-pink-800"
+              >
+                Hủy
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal xác nhận xóa 1 học sinh khỏi lớp (Owner) */}
+      {confirmDeleteStudent && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-student-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#3b1d2e]/65 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white border-2 border-rose-200 p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-rose-700" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 id="delete-student-modal-title" className="text-lg font-bold text-rose-900">
+                  Xác nhận xóa học sinh
+                </h3>
+                <p className="mt-1 text-sm font-medium text-[#5c364b] leading-relaxed">
+                  Xóa học sinh <strong>{confirmDeleteStudent.fullName}</strong> ({confirmDeleteStudent.studentId}) cùng toàn bộ bảng điểm và nhận xét riêng của bé khỏi lớp {data.teacher.classId}?
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const res = onDeleteStudent(confirmDeleteStudent.studentId);
+                  setFeedback({
+                    type: res.ok ? 'ok' : 'err',
+                    text: res.message || (res.ok ? 'Đã xóa học sinh.' : 'Không xóa được học sinh.'),
+                  });
+                  setConfirmDeleteStudent(null);
+                }}
+                className="flex-1 min-h-[44px] rounded-full bg-rose-600 hover:bg-rose-700 px-4 py-2 text-sm font-bold text-white"
+              >
+                Xóa học sinh
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteStudent(null)}
+                className="min-h-[44px] rounded-full bg-pink-100 hover:bg-pink-200 px-5 py-2 text-sm font-bold text-pink-800"
+              >
+                Hủy
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSelfPasswordModal && (
+        <TeacherSelfPasswordModal
+          username={data.teacher.username}
+          displayName={data.teacher.displayName}
+          adminRole={data.teacher.adminRole}
+          onChangePassword={onChangeMyPassword}
+          onClose={() => setShowSelfPasswordModal(false)}
+        />
       )}
 
       {/* Thanh điều hướng dưới màn hình dạng viên thuốc */}

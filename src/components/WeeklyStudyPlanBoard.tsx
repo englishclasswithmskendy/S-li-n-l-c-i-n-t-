@@ -28,6 +28,11 @@ interface WeeklyStudyPlanBoardProps {
     illustrations: StudyPlanIllustration[];
   }) => { ok: boolean; message?: string };
   onDeletePlan?: (planId: string) => { ok: boolean; message?: string };
+  onDeleteLesson?: (payload: {
+    planId: string;
+    dayOfWeek: 2 | 3 | 4 | 5 | 6;
+    lessonId: string;
+  }) => { ok: boolean; message?: string };
   onFeedback?: (fb: { type: 'ok' | 'err'; text: string }) => void;
 }
 
@@ -44,6 +49,7 @@ export const WeeklyStudyPlanBoard: React.FC<WeeklyStudyPlanBoardProps> = ({
   editable = false,
   onUpdateDayEnrichment,
   onDeletePlan,
+  onDeleteLesson,
   onFeedback,
 }) => {
   const [selectedPlanId, setSelectedPlanId] = useState<string>(plans[0]?.id || '');
@@ -157,36 +163,42 @@ export const WeeklyStudyPlanBoard: React.FC<WeeklyStudyPlanBoardProps> = ({
       aria-label="Bảng kế hoạch học tập tuần"
       className="space-y-4"
     >
-      {/* Bộ chọn Tuần học nếu lớp có nhiều kế hoạch tuần */}
-      {plans.length > 1 && (
+      {/* Bộ chọn Tuần học & nút xóa kế hoạch đang xem */}
+      {(plans.length > 1 || (editable && onDeletePlan)) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             className="flex flex-wrap items-center gap-1.5"
             role="group"
             aria-label="Chọn tuần kế hoạch học tập"
           >
-            {plans.map((p) => {
-              const isSelected = p.id === activePlan.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedPlanId(p.id);
-                    setMobileDayFilter('all');
-                  }}
-                  aria-pressed={isSelected}
-                  className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap tabular-nums ${
-                    isSelected
-                      ? 'bg-[#1e334f] text-white shadow-xs'
-                      : 'bg-white border border-pink-200 text-[#4a2b3d] hover:bg-pink-50'
-                  }`}
-                >
-                  Tuần {p.weekNumber} · Kỳ {p.termNumber}
-                  {p.dateRangeLabel ? ` (${p.dateRangeLabel})` : ''}
-                </button>
-              );
-            })}
+            {plans.length > 1 ? (
+              plans.map((p) => {
+                const isSelected = p.id === activePlan.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedPlanId(p.id);
+                      setMobileDayFilter('all');
+                    }}
+                    aria-pressed={isSelected}
+                    className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap tabular-nums ${
+                      isSelected
+                        ? 'bg-[#1e334f] text-white shadow-xs'
+                        : 'bg-white border border-pink-200 text-[#4a2b3d] hover:bg-pink-50'
+                    }`}
+                  >
+                    Tuần {p.weekNumber} · Kỳ {p.termNumber}
+                    {p.dateRangeLabel ? ` (${p.dateRangeLabel})` : ''}
+                  </button>
+                );
+              })
+            ) : (
+              <span className="text-xs font-bold text-[#7c5268] tabular-nums">
+                Đang hiển thị: Tuần {activePlan.weekNumber} · Kỳ {activePlan.termNumber}
+              </span>
+            )}
           </div>
           {editable && onDeletePlan && (
             <button
@@ -341,16 +353,41 @@ export const WeeklyStudyPlanBoard: React.FC<WeeklyStudyPlanBoardProps> = ({
                       <div className="divide-y divide-slate-100 space-y-3">
                         {day.lessons.map((lesson, idx) => (
                           <div key={lesson.id || idx} className={idx > 0 ? 'pt-3' : ''}>
-                            {/* Môn học + Tiết học (Unboxed metadata theo Zero-Pill Discipline) */}
-                            <div className="flex items-baseline justify-between gap-1.5">
+                            {/* Môn học + Tiết học + nút xóa hàng tiết học */}
+                            <div className="flex items-start justify-between gap-1.5">
                               <h3 className="text-sm font-bold text-[#14534c] leading-snug">
                                 {lesson.subject}
                               </h3>
-                              {lesson.period && (
-                                <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap shrink-0 tabular-nums">
-                                  {lesson.period}
-                                </span>
-                              )}
+                              <div className="flex items-center gap-1 shrink-0">
+                                {lesson.period && (
+                                  <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap tabular-nums">
+                                    {lesson.period}
+                                  </span>
+                                )}
+                                {editable && onDeleteLesson && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const res = onDeleteLesson({
+                                        planId: activePlan.id,
+                                        dayOfWeek: day.dayOfWeek,
+                                        lessonId: lesson.id,
+                                      });
+                                      onFeedback?.({
+                                        type: res.ok ? 'ok' : 'err',
+                                        text:
+                                          res.message ||
+                                          (res.ok ? 'Đã xóa tiết học.' : 'Không xóa được tiết học.'),
+                                      });
+                                    }}
+                                    aria-label={`Xóa tiết ${lesson.subject} (${day.dayLabelVi})`}
+                                    title="Xóa tiết học này"
+                                    className="min-h-[28px] min-w-[28px] rounded-lg text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
                             {lesson.subjectVi && (
                               <div className="text-[11px] font-medium text-slate-500">

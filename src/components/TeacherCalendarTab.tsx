@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Building2,
   CalendarPlus,
+  Clock,
   FileText,
   Image as ImageIcon,
+  Lock,
+  RotateCcw,
   Sparkles,
   Trash2,
   Upload,
@@ -20,7 +24,12 @@ import {
   SCHOOL_YEAR_2026_2027_MILESTONES,
 } from '../core/calendarLibrary';
 import { ACTIVITY_CATEGORY_STYLES, ActivityCategory } from '../core/config';
-import { ActivityRecord, formatDueCountdown } from '../core/contactBookEngine';
+import {
+  ActivityRecord,
+  buildUpcomingDeadlines,
+  formatDueCountdown,
+  TaskRecord,
+} from '../core/contactBookEngine';
 import { compressImageFile } from '../core/imageCompress';
 import { CalendarDocumentViewer } from './CalendarDocumentViewer';
 import { PdfCanvasPreview } from './PdfCanvasPreview';
@@ -29,6 +38,8 @@ interface TeacherCalendarTabProps {
   classId: string;
   calendarDocs: CalendarDocumentSummary[];
   activities: ActivityRecord[];
+  tasks: TaskRecord[];
+  isOwner: boolean;
   resolveDocUrl: (docId: string) => string | null;
   onUploadCalendarDoc: (payload: {
     scope: CalendarDocScope;
@@ -54,6 +65,10 @@ interface TeacherCalendarTabProps {
     items: PresetCalendarMilestone[]
   ) => { ok: boolean; message?: string };
   onDeleteActivity: (activityId: string) => void;
+  onDeleteTask: (taskId: string) => void;
+  onResetSection: (
+    section: 'deadlines' | 'activities' | 'calendarDocs'
+  ) => { ok: boolean; message: string };
   onFeedback: (fb: { type: 'ok' | 'err'; text: string }) => void;
 }
 
@@ -61,14 +76,29 @@ export const TeacherCalendarTab: React.FC<TeacherCalendarTabProps> = ({
   classId,
   calendarDocs,
   activities,
+  tasks,
+  isOwner,
   resolveDocUrl,
   onUploadCalendarDoc,
   onDeleteCalendarDoc,
   onCreateActivity,
   onImportPresetMilestones,
   onDeleteActivity,
+  onDeleteTask,
+  onResetSection,
   onFeedback,
 }) => {
+  const [confirmReset, setConfirmReset] = useState<{
+    section: 'deadlines' | 'activities' | 'calendarDocs';
+    title: string;
+    detail: string;
+    count: number;
+  } | null>(null);
+
+  const upcomingDeadlines = useMemo(
+    () => buildUpcomingDeadlines(tasks, activities),
+    [tasks, activities]
+  );
   // Form upload file lịch (PDF hoặc Ảnh)
   const [scope, setScope] = useState<CalendarDocScope>('SCHOOL');
   const [title, setTitle] = useState('');
@@ -236,8 +266,109 @@ export const TeacherCalendarTab: React.FC<TeacherCalendarTabProps> = ({
     });
   };
 
+  const handleDeleteDeadlineRow = (item: { id: string; source: 'task' | 'activity'; title: string }) => {
+    if (item.source === 'task') {
+      onDeleteTask(item.id.replace(/^task-/, ''));
+    } else {
+      onDeleteActivity(item.id.replace(/^act-/, ''));
+    }
+    onFeedback({ type: 'ok', text: `Đã xóa mục deadline "${item.title}".` });
+  };
+
   return (
     <div className="space-y-5">
+      {/* PHẦN 0: GHI CHÚ DEADLINE SẮP TỚI (XÓA TỪNG HÀNG + RESET / XÓA TẤT CẢ) */}
+      <section className="rounded-3xl bg-white border border-pink-200 p-5 sm:p-6 shadow-[0_8px_24px_rgba(219,39,119,0.06)] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-[#9d174d] flex items-center gap-2">
+              <Clock className="w-5 h-5 text-rose-600 shrink-0" aria-hidden="true" />
+              Ghi chú deadline sắp tới · Lớp {classId} ({upcomingDeadlines.length})
+            </h2>
+            <p className="mt-0.5 text-xs font-semibold text-[#7c5268]">
+              Tổng hợp các mốc hạn nộp nhiệm vụ và lịch kiểm tra/deadline đang hiện trên Trang chủ phụ huynh. Bấm nút xóa cạnh từng hàng không cần thiết.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!isOwner || upcomingDeadlines.length === 0}
+            onClick={() =>
+              setConfirmReset({
+                section: 'deadlines',
+                title: 'Reset & Xóa tất cả Ghi chú deadline sắp tới',
+                detail: `Xóa toàn bộ ${upcomingDeadlines.length} mục deadline sắp tới (nhiệm vụ tuần và các sự kiện đánh dấu deadline) của lớp ${classId}?`,
+                count: upcomingDeadlines.length,
+              })
+            }
+            aria-label={`Reset và xóa tất cả ghi chú deadline sắp tới lớp ${classId}`}
+            className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+              !isOwner || upcomingDeadlines.length === 0
+                ? 'bg-pink-50 text-[#a37d92] cursor-not-allowed'
+                : 'bg-rose-100 hover:bg-rose-200 text-rose-800'
+            }`}
+          >
+            {!isOwner ? (
+              <>
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset deadline (Chỉ Owner)
+              </>
+            ) : (
+              <>
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset / Xóa tất cả deadline
+              </>
+            )}
+          </button>
+        </div>
+
+        {upcomingDeadlines.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-pink-200 bg-[#fffafd] px-4 py-5 text-center text-xs font-semibold text-[#7c5268]">
+            Chưa có ghi chú deadline sắp tới nào cho lớp {classId}. Cô có thể thêm mới ở khung Lịch hoạt động hoặc Nhiệm vụ tuần.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {upcomingDeadlines.map((item) => {
+              const badgeClass =
+                item.urgency === 'today'
+                  ? 'bg-rose-100 text-rose-800'
+                  : item.urgency === 'urgent'
+                    ? 'bg-amber-100 text-amber-900'
+                    : 'bg-emerald-100 text-emerald-800';
+              return (
+                <div
+                  key={item.id}
+                  data-testid={`deadline-row-${item.id}`}
+                  className="rounded-2xl bg-[#fff7fa] border border-pink-100 px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-bold text-[#3b1d2e] truncate">
+                        {item.title}
+                      </span>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${badgeClass}`}>
+                        {item.countdownLabel}
+                      </span>
+                    </div>
+                    <div className="text-xs font-semibold text-[#7c5268] tabular-nums mt-0.5">
+                      Hạn {item.dueDate} · {item.source === 'task' ? 'Nhiệm vụ tuần' : 'Lịch hoạt động'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteDeadlineRow(item)}
+                    aria-label={`Xóa ghi chú deadline ${item.title}`}
+                    title="Xóa hàng này"
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-rose-600 hover:bg-rose-100 shrink-0 transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {/* PHẦN 1: TẢI LÊN FILE LỊCH HOẠT ĐỘNG CỦA TRƯỜNG HOẶC LỚP (PDF / ẢNH) */}
       <section className="rounded-3xl bg-white border border-pink-200 p-5 sm:p-6 shadow-[0_8px_24px_rgba(219,39,119,0.06)] space-y-4">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
@@ -424,25 +555,94 @@ export const TeacherCalendarTab: React.FC<TeacherCalendarTabProps> = ({
       </section>
 
       {/* PHẦN 2: DANH SÁCH FILE LỊCH TRƯỜNG & LỚP ĐÃ ĐĂNG */}
-      <CalendarDocumentViewer
-        docs={calendarDocs}
-        classId={classId}
-        resolveDocUrl={resolveDocUrl}
-        onDelete={handleDeleteDoc}
-        heading={`📂 Tài liệu lịch đã đăng cho lớp ${classId}`}
-        subtitle="Phụ huynh lớp đang nhìn thấy toàn bộ tài liệu lịch bên dưới trong mục Lịch & NV."
-      />
+      <div className="space-y-2.5">
+        <div className="px-1 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold text-[#7c5268]">
+            Quản lý tài liệu lịch PDF / Ảnh đã đăng ({calendarDocs.length} file)
+          </span>
+          <button
+            type="button"
+            disabled={!isOwner || calendarDocs.length === 0}
+            onClick={() =>
+              setConfirmReset({
+                section: 'calendarDocs',
+                title: 'Reset & Xóa tất cả File lịch Trường / Lớp',
+                detail: `Xóa toàn bộ ${calendarDocs.length} tài liệu lịch PDF / Ảnh đã đăng của lớp ${classId}?`,
+                count: calendarDocs.length,
+              })
+            }
+            aria-label={`Reset và xóa tất cả file lịch lớp ${classId}`}
+            className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
+              !isOwner || calendarDocs.length === 0
+                ? 'bg-pink-50 text-[#a37d92] cursor-not-allowed'
+                : 'bg-rose-100 hover:bg-rose-200 text-rose-800'
+            }`}
+          >
+            {!isOwner ? (
+              <>
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset file lịch (Chỉ Owner)
+              </>
+            ) : (
+              <>
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset / Xóa tất cả file lịch
+              </>
+            )}
+          </button>
+        </div>
+        <CalendarDocumentViewer
+          docs={calendarDocs}
+          classId={classId}
+          resolveDocUrl={resolveDocUrl}
+          onDelete={handleDeleteDoc}
+          heading={`📂 Tài liệu lịch đã đăng cho lớp ${classId}`}
+          subtitle="Phụ huynh lớp đang nhìn thấy toàn bộ tài liệu lịch bên dưới trong mục Lịch & NV."
+        />
+      </div>
 
       {/* PHẦN 3: THÊM TỪNG MỐC SỰ KIỆN / DEADLINE CỤ THỂ CHO LỚP */}
       <section className="rounded-3xl bg-white border border-pink-200 p-5 sm:p-6 shadow-[0_8px_24px_rgba(219,39,119,0.06)] space-y-4">
-        <div>
-          <h2 className="text-lg font-bold text-[#9d174d] flex items-center gap-1.5">
-            <CalendarPlus className="w-5 h-5 text-pink-600 shrink-0" aria-hidden="true" />
-            Thêm từng mốc hoạt động & ghi chú deadline lớp {classId}
-          </h2>
-          <p className="text-xs font-semibold text-[#7c5268] mt-0.5">
-            Các mốc có đánh dấu deadline sẽ tự động hiện đếm ngược ở mục “Ghi chú deadline sắp tới” ngay trên Trang chủ phụ huynh.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-[#9d174d] flex items-center gap-1.5">
+              <CalendarPlus className="w-5 h-5 text-pink-600 shrink-0" aria-hidden="true" />
+              Lịch hoạt động lớp {classId} ({activities.length})
+            </h2>
+            <p className="text-xs font-semibold text-[#7c5268] mt-0.5">
+              Các mốc có đánh dấu deadline sẽ tự động hiện đếm ngược ở mục “Ghi chú deadline sắp tới” ngay trên Trang chủ phụ huynh.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!isOwner || activities.length === 0}
+            onClick={() =>
+              setConfirmReset({
+                section: 'activities',
+                title: `Reset & Xóa tất cả Lịch hoạt động lớp ${classId}`,
+                detail: `Xóa sạch toàn bộ ${activities.length} mốc sự kiện trong Lịch hoạt động lớp ${classId}?`,
+                count: activities.length,
+              })
+            }
+            aria-label={`Reset và xóa tất cả lịch hoạt động lớp ${classId}`}
+            className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+              !isOwner || activities.length === 0
+                ? 'bg-pink-50 text-[#a37d92] cursor-not-allowed'
+                : 'bg-rose-100 hover:bg-rose-200 text-rose-800'
+            }`}
+          >
+            {!isOwner ? (
+              <>
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset lịch hoạt động (Chỉ Owner)
+              </>
+            ) : (
+              <>
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset / Xóa tất cả lịch hoạt động
+              </>
+            )}
+          </button>
         </div>
 
         <form onSubmit={handleSubmitActivity} className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -587,6 +787,52 @@ export const TeacherCalendarTab: React.FC<TeacherCalendarTabProps> = ({
           </div>
         )}
       </section>
+
+      {/* Modal xác nhận Reset mục Lịch / Deadline / File lịch */}
+      {confirmReset && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="calendar-reset-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#3b1d2e]/65 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white border-2 border-rose-200 p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-rose-700" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 id="calendar-reset-modal-title" className="text-lg font-bold text-rose-900">
+                  {confirmReset.title}
+                </h3>
+                <p className="mt-1 text-sm font-medium text-[#5c364b] leading-relaxed">
+                  {confirmReset.detail}
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const res = onResetSection(confirmReset.section);
+                  onFeedback({ type: res.ok ? 'ok' : 'err', text: res.message });
+                  setConfirmReset(null);
+                }}
+                className="flex-1 min-h-[44px] rounded-full bg-rose-600 hover:bg-rose-700 px-4 py-2 text-sm font-bold text-white"
+              >
+                Xóa ngay ({confirmReset.count})
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(null)}
+                className="min-h-[44px] rounded-full bg-pink-100 hover:bg-pink-200 px-5 py-2 text-sm font-bold text-pink-800"
+              >
+                Hủy
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

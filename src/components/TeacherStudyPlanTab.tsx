@@ -6,7 +6,9 @@ import {
   FileText,
   ImagePlus,
   Loader2,
+  Lock,
   Plus,
+  RotateCcw,
   ScanSearch,
   Sparkles,
   Trash2,
@@ -32,6 +34,7 @@ import { WeeklyStudyPlanBoard } from './WeeklyStudyPlanBoard';
 interface TeacherStudyPlanTabProps {
   classId: string;
   studyPlans: WeeklyStudyPlanRecord[];
+  isOwner: boolean;
   onSaveStudyPlan: (payload: {
     id?: string;
     title: string;
@@ -51,15 +54,24 @@ interface TeacherStudyPlanTabProps {
     illustrations: StudyPlanIllustration[];
   }) => { ok: boolean; message?: string };
   onDeleteStudyPlan: (planId: string) => { ok: boolean; message?: string };
+  onDeleteStudyPlanLesson: (payload: {
+    planId: string;
+    dayOfWeek: 2 | 3 | 4 | 5 | 6;
+    lessonId: string;
+  }) => { ok: boolean; message?: string };
+  onResetStudyPlans: () => { ok: boolean; message: string };
   onFeedback: (fb: { type: 'ok' | 'err'; text: string }) => void;
 }
 
 export const TeacherStudyPlanTab: React.FC<TeacherStudyPlanTabProps> = ({
   classId,
   studyPlans,
+  isOwner,
   onSaveStudyPlan,
   onUpdateDayEnrichment,
   onDeleteStudyPlan,
+  onDeleteStudyPlanLesson,
+  onResetStudyPlans,
   onFeedback,
 }) => {
   const [scanning, setScanning] = useState(false);
@@ -68,6 +80,7 @@ export const TeacherStudyPlanTab: React.FC<TeacherStudyPlanTabProps> = ({
   const [draft, setDraft] = useState<ScannedStudyPlanDraft | null>(null);
   const [activeDraftDay, setActiveDraftDay] = useState<2 | 3 | 4 | 5 | 6>(2);
   const [uploadingDraftImg, setUploadingDraftImg] = useState(false);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
 
   const handleDownloadSampleExcel = () => {
     const buf = buildSampleStudyPlanWorkbookBuffer();
@@ -823,14 +836,39 @@ export const TeacherStudyPlanTab: React.FC<TeacherStudyPlanTabProps> = ({
       </section>
 
       {/* PHẦN 3: BẢNG KẾ HOẠCH HỌC TẬP TUẦN ĐÃ ĐĂNG (GIÁO VIÊN CẬP NHẬT TRỰC TIẾP GHI CHÚ & ẢNH MINH HỌA TỪNG NGÀY) */}
-      <div className="space-y-2">
-        <div className="px-1">
-          <h3 className="text-base font-bold text-[#9d174d]">
-            Kế hoạch học tập tuần đang hiển thị cho phụ huynh lớp {classId}
-          </h3>
-          <p className="text-xs font-semibold text-[#7c5268]">
-            Bấm “Sửa ghi chú / Ảnh” ngay dưới mỗi ngày để cập nhật hình ảnh minh họa hoặc ghi chú bài học bất cứ lúc nào.
-          </p>
+      <div className="space-y-3">
+        <div className="px-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <h3 className="text-base font-bold text-[#9d174d]">
+              Kế hoạch học tập tuần lớp {classId} ({studyPlans.length})
+            </h3>
+            <p className="text-xs font-semibold text-[#7c5268]">
+              Bấm “Sửa ghi chú / Ảnh” dưới mỗi ngày hoặc bấm biểu tượng thùng rác cạnh từng tiết học không cần thiết.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!isOwner || studyPlans.length === 0}
+            onClick={() => setConfirmResetAll(true)}
+            aria-label={`Reset và xóa tất cả kế hoạch học tập tuần lớp ${classId}`}
+            className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+              !isOwner || studyPlans.length === 0
+                ? 'bg-pink-50 text-[#a37d92] cursor-not-allowed'
+                : 'bg-rose-100 hover:bg-rose-200 text-rose-800'
+            }`}
+          >
+            {!isOwner ? (
+              <>
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset KH tuần (Chỉ Owner)
+              </>
+            ) : (
+              <>
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset / Xóa tất cả KH tuần
+              </>
+            )}
+          </button>
         </div>
 
         <WeeklyStudyPlanBoard
@@ -839,9 +877,56 @@ export const TeacherStudyPlanTab: React.FC<TeacherStudyPlanTabProps> = ({
           editable
           onUpdateDayEnrichment={onUpdateDayEnrichment}
           onDeletePlan={onDeleteStudyPlan}
+          onDeleteLesson={onDeleteStudyPlanLesson}
           onFeedback={onFeedback}
         />
       </div>
+
+      {/* Modal xác nhận Reset & Xóa toàn bộ kế hoạch học tập tuần */}
+      {confirmResetAll && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-study-plans-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#3b1d2e]/65 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white border-2 border-rose-200 p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-rose-700" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 id="reset-study-plans-title" className="text-lg font-bold text-rose-900">
+                  Reset & Xóa toàn bộ Kế hoạch học tập tuần
+                </h3>
+                <p className="mt-1 text-sm font-medium text-[#5c364b] leading-relaxed">
+                  Xóa sạch toàn bộ <strong>{studyPlans.length} kế hoạch học tập tuần</strong> (gồm ghi chú và ảnh minh họa bài học) của lớp {classId} để tạo mới từ đầu?
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const res = onResetStudyPlans();
+                  onFeedback({ type: res.ok ? 'ok' : 'err', text: res.message });
+                  setConfirmResetAll(false);
+                }}
+                className="flex-1 min-h-[44px] rounded-full bg-rose-600 hover:bg-rose-700 px-4 py-2 text-sm font-bold text-white"
+              >
+                Xóa tất cả ({studyPlans.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmResetAll(false)}
+                className="min-h-[44px] rounded-full bg-pink-100 hover:bg-pink-200 px-5 py-2 text-sm font-bold text-pink-800"
+              >
+                Hủy
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

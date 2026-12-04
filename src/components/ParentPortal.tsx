@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   BellRing,
   BookOpen,
   BookOpenCheck,
@@ -33,10 +34,15 @@ import {
   buildUpcomingDeadlines,
   formatDueCountdown,
   ParentDashboardResponse,
+  ParentNotificationItem,
 } from '../core/contactBookEngine';
 import { ScoreValue } from '../core/gradeParser';
 import { getNameInitial } from '../core/security';
 import { CalendarDocumentViewer } from './CalendarDocumentViewer';
+import {
+  ParentNotificationBanner,
+  ParentNotificationModal,
+} from './ParentNotificationCenter';
 import { WeeklyStudyPlanBoard } from './WeeklyStudyPlanBoard';
 
 type ParentTab = 'home' | 'studyPlan' | 'grades' | 'comments' | 'tasks';
@@ -53,6 +59,8 @@ interface ParentPortalProps {
   data: ParentDashboardResponse;
   resolvePhotoUrl: (photoId: string) => string | null;
   resolveCalendarDocUrl: (docId: string) => string | null;
+  onMarkNotificationRead?: (notificationId: string) => void;
+  onMarkAllNotificationsRead?: () => void;
   onLogout: () => void;
   teacherPreview?: TeacherPreviewContext;
 }
@@ -156,14 +164,28 @@ export const ParentPortal: React.FC<ParentPortalProps> = ({
   data,
   resolvePhotoUrl,
   resolveCalendarDocUrl,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
   onLogout,
   teacherPreview,
 }) => {
   const [activeTab, setActiveTab] = useState<ParentTab>('home');
   const [tasksSubView, setTasksSubView] = useState<'schedule' | 'photos'>('schedule');
+  const [showNotifModal, setShowNotifModal] = useState(false);
   const [calendarStartDate, setCalendarStartDate] = useState<string>(
     data.schoolYearStart || '2026-09-07'
   );
+
+  const handleSelectNotification = (item: ParentNotificationItem) => {
+    if (!teacherPreview && !item.isRead && onMarkNotificationRead) {
+      onMarkNotificationRead(item.id);
+    }
+    if (item.targetTab === 'tasks') {
+      setTasksSubView(item.category === 'photo' ? 'photos' : 'schedule');
+    }
+    setActiveTab(item.targetTab);
+    setShowNotifModal(false);
+  };
 
   useEffect(() => {
     if (data.schoolYearStart) {
@@ -329,15 +351,15 @@ export const ParentPortal: React.FC<ParentPortalProps> = ({
       )}
 
       {/* Banner thông tin bé */}
-      <section className="rounded-3xl bg-white border border-pink-200 p-5 shadow-[0_10px_28px_rgba(219,39,119,0.07)] mb-5 flex items-center justify-between gap-4">
+      <section className="rounded-3xl bg-white border border-pink-200 p-4 sm:p-5 shadow-[0_10px_28px_rgba(219,39,119,0.07)] mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
         <div className="flex items-center gap-3.5 min-w-0">
           <div
-            className="w-13 h-13 rounded-full bg-gradient-to-br from-pink-400 to-rose-600 text-white font-bold text-xl flex items-center justify-center shrink-0 shadow-sm"
+            className="w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-gradient-to-br from-pink-400 to-rose-600 text-white font-bold text-lg sm:text-xl flex items-center justify-center shrink-0 shadow-sm"
             aria-hidden="true"
           >
             {getNameInitial(data.student.fullName)}
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="text-xs font-bold text-pink-600">{getTimeGreeting()}</div>
             <h1 className="text-lg sm:text-xl font-bold text-[#3b1d2e] truncate">
               {data.student.fullName}
@@ -348,21 +370,52 @@ export const ParentPortal: React.FC<ParentPortalProps> = ({
           </div>
         </div>
 
-        {!teacherPreview && (
+        <div className="flex items-center justify-end gap-2 shrink-0">
           <button
             type="button"
-            onClick={onLogout}
-            className="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-3.5 py-2 text-xs font-bold text-pink-800 hover:bg-pink-200 transition-colors min-h-[42px] whitespace-nowrap shrink-0"
+            data-testid="parent-notif-bell"
+            onClick={() => setShowNotifModal(true)}
+            aria-label={`Thông báo cập nhật mới (${data.unreadNotificationCount} chưa đọc)`}
+            className="relative inline-flex items-center justify-center gap-1.5 rounded-full bg-pink-50 border border-pink-200 hover:bg-pink-100 px-3.5 py-2 text-xs font-bold text-[#9d174d] transition-colors min-h-[42px] whitespace-nowrap"
           >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            Thoát
+            <Bell className="w-4 h-4 text-pink-600" aria-hidden="true" />
+            <span>Thông báo</span>
+            {data.unreadNotificationCount > 0 && (
+              <span
+                data-testid="parent-notif-badge"
+                className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-bold tabular-nums"
+              >
+                {data.unreadNotificationCount > 99 ? '99+' : data.unreadNotificationCount}
+              </span>
+            )}
           </button>
-        )}
+
+          {!teacherPreview && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-3.5 py-2 text-xs font-bold text-pink-800 hover:bg-pink-200 transition-colors min-h-[42px] whitespace-nowrap shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              Thoát
+            </button>
+          )}
+        </div>
       </section>
 
       {/* ==================== TAB 1: TRANG CHỦ ==================== */}
       {activeTab === 'home' && (
         <div className="space-y-5">
+          {/* Thông báo cập nhật mới chưa đọc cho phụ huynh */}
+          <ParentNotificationBanner
+            notifications={data.notifications}
+            unreadCount={data.unreadNotificationCount}
+            isPreviewMode={Boolean(teacherPreview)}
+            onSelectNotification={handleSelectNotification}
+            onOpenCenter={() => setShowNotifModal(true)}
+            onMarkAllRead={onMarkAllNotificationsRead}
+          />
+
           {/* 4 ô thống kê bấm được */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <button
@@ -1271,6 +1324,19 @@ export const ParentPortal: React.FC<ParentPortalProps> = ({
           </div>
         </div>
       )}
+
+      {/* Hộp thông báo cập nhật mới cho phụ huynh */}
+      <ParentNotificationModal
+        open={showNotifModal}
+        studentName={data.student.fullName}
+        classId={data.student.classId}
+        notifications={data.notifications}
+        unreadCount={data.unreadNotificationCount}
+        isPreviewMode={Boolean(teacherPreview)}
+        onClose={() => setShowNotifModal(false)}
+        onSelectNotification={handleSelectNotification}
+        onMarkAllRead={onMarkAllNotificationsRead}
+      />
 
       {/* Thanh điều hướng dưới màn hình dạng viên thuốc */}
       <nav

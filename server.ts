@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -8,8 +9,27 @@ import { GoogleGenAI, Type } from '@google/genai';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT || 3000);
-const isProduction = process.env.NODE_ENV === 'production';
+function resolvePort(): number {
+  const idx = process.argv.indexOf('--port');
+  if (idx !== -1 && process.argv[idx + 1]) {
+    const cliPort = Number(process.argv[idx + 1]);
+    if (Number.isFinite(cliPort) && cliPort > 0) return cliPort;
+  }
+  const envPort = Number(process.env.PORT);
+  if (Number.isFinite(envPort) && envPort > 0) return envPort;
+  return 3000;
+}
+
+const PORT = resolvePort();
+const distDir = path.resolve(__dirname, 'dist');
+const distIndexPath = path.join(distDir, 'index.html');
+const hasDistBuild = fs.existsSync(distIndexPath);
+const isExplicitDev =
+  process.env.NODE_ENV === 'development' ||
+  process.env.npm_lifecycle_event === 'dev';
+const isProduction =
+  process.env.NODE_ENV === 'production' ||
+  (!isExplicitDev && hasDistBuild);
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -127,9 +147,28 @@ const STUDY_PLAN_RESPONSE_SCHEMA = {
   },
 };
 
+function mountStaticProduction(app: express.Express) {
+  app.use(express.static(distDir));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api/')) {
+      next();
+      return;
+    }
+    if (fs.existsSync(distIndexPath)) {
+      res.sendFile(distIndexPath);
+      return;
+    }
+    res.status(503).send('Application build not found. Run npm run build first.');
+  });
+}
+
 async function createServer() {
   const app = express();
   app.use(express.json({ limit: '16mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
 
   app.post('/api/study-plan/scan', async (req, res) => {
     try {
@@ -230,27 +269,41 @@ async function createServer() {
   const httpServer = http.createServer(app);
 
   if (!isProduction) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: { server: httpServer },
-        watch: process.env.DISABLE_HMR === 'true' ? null : undefined,
-      },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+    try {
+      const { createServer: createViteServer } = await import('vite');
+      const disableHmr = process.env.DISABLE_HMR === 'true';
+      const vite = await createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: disableHmr ? false : { server: httpServer },
+          watch: disableHmr ? null : undefined,
+        },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } catch (err) {
+      if (hasDistBuild) {
+        console.warn('Vite dev middleware unavailable, falling back to static dist/:', err);
+        mountStaticProduction(app);
+      } else {
+        throw err;
+      }
+    }
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    mountStaticProduction(app);
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+    console.log(
+      `Server listening on http://0.0.0.0:${PORT} (mode=${isProduction ? 'production' : 'development'})`
+    );
   });
+
+  const shutdown = () => {
+    httpServer.close(() => process.exit(0));
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 createServer().catch((err) => {

@@ -35,7 +35,9 @@ var SHEETS = {
   CALENDAR_DOCS: 'LichTruongLop',
   STUDY_PLANS: 'KeHoachTuan',
   PHOTOS: 'Photos',
-  SETTINGS: 'Settings'
+  SETTINGS: 'Settings',
+  CLASSES: 'Classes',
+  NOTIFICATIONS: 'Notifications'
 };
 
 // ==================== KHỞI CHẠY WEB APP & MENU SHEETS ====================
@@ -105,7 +107,7 @@ function initSheets() {
       name: SHEETS.TEACHERS,
       headers: [
         'ClassId', 'Username', 'DisplayName', 'PasswordHash', 'Salt',
-        'MustChangePassword', 'FailedAttempts', 'LockedUntil', 'UpdatedAt'
+        'MustChangePassword', 'FailedAttempts', 'LockedUntil', 'UpdatedAt', 'AdminRole'
       ]
     },
     {
@@ -142,6 +144,14 @@ function initSheets() {
     {
       name: SHEETS.SETTINGS,
       headers: ['ClassId', 'SchoolYearStart', 'UpdatedAt']
+    },
+    {
+      name: SHEETS.CLASSES,
+      headers: ['ClassId', 'ClassName', 'CreatedAt', 'CreatedBy']
+    },
+    {
+      name: SHEETS.NOTIFICATIONS,
+      headers: ['NotificationId', 'ClassId', 'StudentId', 'Category', 'Title', 'Body', 'TargetTab', 'CreatedAt', 'ReadAt']
     }
   ];
 
@@ -327,7 +337,7 @@ function createTeacherAccount() {
     return;
   }
 
-  var pUser = ui.prompt('Tạo tài khoản giáo viên (2/3)', 'Nhập tên đăng nhập (ví dụ: msphung):', ui.ButtonSet.OK_CANCEL);
+  var pUser = ui.prompt('Tạo tài khoản giáo viên (2/3)', 'Nhập tên đăng nhập (ví dụ: ms phung):', ui.ButtonSet.OK_CANCEL);
   if (pUser.getSelectedButton() !== ui.Button.OK) return;
   var username = String(pUser.getResponseText() || '').trim().toLowerCase();
   if (!username) {
@@ -570,7 +580,8 @@ function loginParent(classIdInput, studentNameInput, pinInput) {
  */
 function loginTeacher(classIdInput, usernameInput, passwordInput) {
   var classId = String(classIdInput || '').trim().toUpperCase();
-  var username = String(usernameInput || '').trim().toLowerCase();
+  var username = String(usernameInput || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  var spaceless = username.replace(/\s+/g, '');
   var password = String(passwordInput || '');
 
   if (!classId || !username || !password) {
@@ -591,7 +602,8 @@ function loginTeacher(classIdInput, usernameInput, passwordInput) {
     for (var i = 1; i < rows.length; i++) {
       var r = rows[i];
       if (String(r[0] || '').trim().toUpperCase() !== classId) continue;
-      if (String(r[1] || '').trim().toLowerCase() !== username) continue;
+      var rowUser = String(r[1] || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      if (rowUser !== username && rowUser.replace(/\s+/g, '') !== spaceless) continue;
 
       var rowNum = i + 1;
       var displayName = String(r[2] || username);
@@ -612,9 +624,11 @@ function loginTeacher(classIdInput, usernameInput, passwordInput) {
       }
 
       if (verifyPassword_(password, salt, hash)) {
+        var adminRole = String(r[9] || '').trim().toUpperCase() === 'TEACHER_ADMIN' ? 'TEACHER_ADMIN' : 'OWNER';
         sheet.getRange(rowNum, 7, 1, 2).setValues([[0, '']]);
         var token = createSession_({
           role: 'TEACHER',
+          adminRole: adminRole,
           classId: classId,
           username: username,
           displayName: displayName,
@@ -624,11 +638,13 @@ function loginTeacher(classIdInput, usernameInput, passwordInput) {
           ok: true,
           token: token,
           role: 'TEACHER',
+          adminRole: adminRole,
           mustChangePassword: mustChange,
           user: {
             classId: classId,
             username: username,
-            displayName: displayName
+            displayName: displayName,
+            adminRole: adminRole
           }
         };
       }
@@ -688,7 +704,12 @@ function changeTeacherPassword(token, currentPassword, newPassword) {
         }
         var newSalt = generateSalt_();
         var newHash = hashPassword_(newPwd, newSalt);
-        sheet.getRange(i + 1, 4, 1, 6).setValues([[newHash, newSalt, false, 0, '', new Date().toISOString()]]);
+        var nowIso = new Date().toISOString();
+        for (var j = 1; j < rows.length; j++) {
+          if (String(rows[j][1]).toLowerCase() === session.username) {
+            sheet.getRange(j + 1, 4, 1, 6).setValues([[newHash, newSalt, false, 0, '', nowIso]]);
+          }
+        }
 
         session.mustChangePassword = false;
         saveSession_(token, session);
@@ -802,6 +823,12 @@ function buildStudentDashboard_(classId, studentObj) {
   }
   photos.sort(function(a, b) { return b.createdAt.localeCompare(a.createdAt); });
 
+  var notifs = getNotificationsForStudent_(classId, studentId);
+  var unreadCount = 0;
+  for (var ni = 0; ni < notifs.length; ni++) {
+    if (!notifs[ni].isRead) unreadCount++;
+  }
+
   return {
     ok: true,
     student: {
@@ -818,6 +845,8 @@ function buildStudentDashboard_(classId, studentObj) {
     calendarDocs: getCalendarDocsForClass_(classId),
     studyPlans: getStudyPlansForClass_(classId),
     photos: photos,
+    notifications: notifs,
+    unreadNotificationCount: unreadCount,
     scoreEMeaning: APP_CONFIG.SCORE_E_MEANING,
     schoolYearStart: getSchoolYearStart_(classId)
   };
@@ -830,6 +859,49 @@ function getParentDashboard(token) {
     fullName: session.fullName,
     nickname: session.nickname
   });
+}
+
+function markNotificationRead(token, notificationId) {
+  var session = requireSession_(token, 'PARENT');
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEETS.NOTIFICATIONS);
+  if (!sheet) return { ok: false, message: 'Không tìm thấy thông báo.' };
+  var rows = sheet.getDataRange().getValues();
+  var nowIso = new Date().toISOString();
+  for (var i = 1; i < rows.length; i++) {
+    if (
+      String(rows[i][0]) === String(notificationId) &&
+      String(rows[i][1]).toUpperCase() === session.classId &&
+      String(rows[i][2]).toLowerCase() === session.studentId
+    ) {
+      if (!String(rows[i][8] || '').trim()) {
+        sheet.getRange(i + 1, 9).setValue(nowIso);
+      }
+      return { ok: true };
+    }
+  }
+  return { ok: false, message: 'Không tìm thấy thông báo cần cập nhật.' };
+}
+
+function markAllNotificationsRead(token) {
+  var session = requireSession_(token, 'PARENT');
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEETS.NOTIFICATIONS);
+  if (!sheet) return { ok: true, updatedCount: 0 };
+  var rows = sheet.getDataRange().getValues();
+  var nowIso = new Date().toISOString();
+  var updated = 0;
+  for (var i = 1; i < rows.length; i++) {
+    if (
+      String(rows[i][1]).toUpperCase() === session.classId &&
+      String(rows[i][2]).toLowerCase() === session.studentId &&
+      !String(rows[i][8] || '').trim()
+    ) {
+      sheet.getRange(i + 1, 9).setValue(nowIso);
+      updated++;
+    }
+  }
+  return { ok: true, updatedCount: updated };
 }
 
 /**
@@ -1075,13 +1147,63 @@ function getTeacherBootstrap(token) {
     if (String(gRows[g][1] || '').toUpperCase() === classId) gradeCount++;
   }
 
+  var teacherSheet = getSheetOrThrow_(SHEETS.TEACHERS);
+  var tRows = teacherSheet.getDataRange().getValues();
+  var admins = [];
+  var liveAdminRole = session.adminRole || 'OWNER';
+  for (var t = 1; t < tRows.length; t++) {
+    var tr2 = tRows[t];
+    if (String(tr2[0] || '').toUpperCase() !== classId) continue;
+    var tRole = String(tr2[9] || '').trim().toUpperCase() === 'TEACHER_ADMIN' ? 'TEACHER_ADMIN' : 'OWNER';
+    var tUser = String(tr2[1] || '').toLowerCase();
+    if (tUser === session.username) liveAdminRole = tRole;
+    var tLock = tr2[7] ? new Date(tr2[7]).getTime() : 0;
+    admins.push({
+      classId: classId,
+      username: tUser,
+      displayName: String(tr2[2] || ''),
+      adminRole: tRole,
+      mustChangePassword: tr2[5] === true || String(tr2[5]).toUpperCase() === 'TRUE',
+      failedAttempts: Number(tr2[6] || 0),
+      isLocked: !!(tLock && tLock > nowMs),
+      lockedUntil: String(tr2[7] || ''),
+      updatedAt: String(tr2[8] || '')
+    });
+  }
+
+  var classMetaMap = getClassMetaMap_();
+  var teacherClasses = [];
+  for (var tc = 1; tc < tRows.length; tc++) {
+    var tcr = tRows[tc];
+    if (String(tcr[1] || '').toLowerCase() !== session.username) continue;
+    var tCid = String(tcr[0] || '').trim().toUpperCase();
+    var cRole = String(tcr[9] || '').trim().toUpperCase() === 'TEACHER_ADMIN' ? 'TEACHER_ADMIN' : 'OWNER';
+    var meta = classMetaMap[tCid] || { className: 'Lớp ' + tCid, createdAt: String(tcr[8] || '') };
+    teacherClasses.push({
+      classId: tCid,
+      className: meta.className,
+      schoolYearStart: getSchoolYearStart_(tCid),
+      adminRole: cRole,
+      studentCount: countClassRows_(SHEETS.STUDENTS, 0, tCid),
+      gradeCount: countClassRows_(SHEETS.GRADES, 1, tCid),
+      studyPlanCount: countClassRows_(SHEETS.STUDY_PLANS, 1, tCid),
+      createdAt: meta.createdAt
+    });
+  }
+  teacherClasses.sort(function(a, b) { return a.classId.localeCompare(b.classId); });
+  var activeMeta = classMetaMap[classId] || { className: 'Lớp ' + classId };
+
   return {
     ok: true,
     teacher: {
       classId: session.classId,
+      className: activeMeta.className,
       username: session.username,
-      displayName: session.displayName
+      displayName: session.displayName,
+      adminRole: liveAdminRole
     },
+    classes: teacherClasses,
+    admins: admins,
     students: students,
     comments: comments.slice(0, 50),
     tasks: tasks,
@@ -1252,6 +1374,23 @@ function saveGradesBatch(token, payload) {
       }
     });
 
+    var notifSubjects = {};
+    records.forEach(function(rec) {
+      var sid = String((rec && rec.studentId) || '').trim().toLowerCase();
+      if (!sid) return;
+      if (!notifSubjects[sid]) notifSubjects[sid] = [];
+      var subj = String(rec.subject || '').trim();
+      if (subj && notifSubjects[sid].indexOf(subj) === -1) notifSubjects[sid].push(subj);
+    });
+    Object.keys(notifSubjects).forEach(function(sid) {
+      pushNotificationsForClass_(session.classId, [sid], {
+        category: 'grade',
+        title: 'Cập nhật điểm ' + term,
+        body: session.displayName + ' vừa cập nhật điểm môn ' + notifSubjects[sid].join(', ') + ' cho bé.',
+        targetTab: 'grades'
+      });
+    });
+
     return {
       ok: true,
       inserted: inserted,
@@ -1293,6 +1432,13 @@ function addComment(token, payload) {
     session.displayName,
     nowIso
   ]);
+
+  pushNotificationsForClass_(session.classId, targetType === 'ALL' ? 'ALL' : normalizedIds, {
+    category: 'comment',
+    title: targetType === 'ALL' ? ('Nhận xét chung mới cho lớp ' + session.classId) : ('Nhận xét mới từ ' + session.displayName),
+    body: content.length > 110 ? (content.slice(0, 107) + '...') : content,
+    targetTab: 'comments'
+  });
 
   return {
     ok: true,
@@ -1388,6 +1534,12 @@ function createTask(token, payload) {
   var nowIso = new Date().toISOString();
   var sheet = getSheetOrThrow_(SHEETS.TASKS);
   sheet.appendRow([taskId, session.classId, title, description, dueDate, noteColor, session.displayName, nowIso]);
+  pushNotificationsForClass_(session.classId, 'ALL', {
+    category: 'task',
+    title: 'Nhiệm vụ tuần mới: ' + title,
+    body: 'Hạn nộp ' + dueDate + (description ? (' · ' + description.slice(0, 90)) : ''),
+    targetTab: 'tasks'
+  });
 
   return {
     ok: true,
@@ -1881,10 +2033,222 @@ function bulkResetClassPasswords(token, confirmPhrase) {
 }
 
 /**
- * Giáo viên xóa & làm mới từng phần dữ liệu của lớp trên Google Sheets (giữ nguyên tài khoản giáo viên).
+ * Xóa 1 nhận xét khỏi Google Sheets.
+ */
+function deleteComment(token, commentId) {
+  var session = requireSession_(token, 'TEACHER');
+  var sheet = getSheetOrThrow_(SHEETS.COMMENTS);
+  var rows = sheet.getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(commentId) && String(rows[i][1]).toUpperCase() === session.classId) {
+      sheet.deleteRow(i + 1);
+      return { ok: true, message: 'Đã xóa nhận xét khỏi sổ liên lạc.' };
+    }
+  }
+  return { ok: false, message: 'Không tìm thấy nhận xét cần xóa.' };
+}
+
+/**
+ * Xóa 1 dòng điểm khỏi Google Sheets.
+ */
+function deleteGradeRecord(token, recordKey) {
+  var session = requireSession_(token, 'TEACHER');
+  var sheet = getSheetOrThrow_(SHEETS.GRADES);
+  var rows = sheet.getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(recordKey) && String(rows[i][1]).toUpperCase() === session.classId) {
+      sheet.deleteRow(i + 1);
+      return { ok: true, message: 'Đã xóa dòng điểm đã chọn.' };
+    }
+  }
+  return { ok: false, message: 'Không tìm thấy dòng điểm cần xóa.' };
+}
+
+/**
+ * Xóa 1 ảnh lớp học khỏi Sheets và đưa tệp Drive vào thùng rác.
+ */
+function deletePhoto(token, photoId) {
+  var session = requireSession_(token, 'TEACHER');
+  var sheet = getSheetOrThrow_(SHEETS.PHOTOS);
+  var rows = sheet.getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(photoId) && String(rows[i][1]).toUpperCase() === session.classId) {
+      try {
+        if (rows[i][2]) DriveApp.getFileById(String(rows[i][2])).setTrashed(true);
+      } catch (e) {}
+      sheet.deleteRow(i + 1);
+      return { ok: true, message: 'Đã xóa ảnh khỏi thư viện lớp.' };
+    }
+  }
+  return { ok: false, message: 'Không tìm thấy ảnh cần xóa.' };
+}
+
+/**
+ * Xóa 1 tiết học lẻ trong Kế hoạch học tập tuần.
+ */
+function deleteStudyPlanLesson(token, payload) {
+  var session = requireSession_(token, 'TEACHER');
+  var planId = String((payload && payload.planId) || '').trim();
+  var dayOfWeek = Number((payload && payload.dayOfWeek) || 0);
+  var lessonId = String((payload && payload.lessonId) || '').trim();
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.STUDY_PLANS);
+  if (!sheet) return { ok: false, message: 'Không tìm thấy kế hoạch học tập tuần.' };
+
+  var rows = sheet.getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === planId && String(rows[i][1]).toUpperCase() === session.classId) {
+      var days = [];
+      try { days = JSON.parse(String(rows[i][10] || '[]')); } catch (e) { days = []; }
+      var removed = false;
+      for (var d = 0; d < days.length; d++) {
+        if (Number(days[d].dayOfWeek) === dayOfWeek && Array.isArray(days[d].lessons)) {
+          var beforeLen = days[d].lessons.length;
+          days[d].lessons = days[d].lessons.filter(function(l) { return String(l.id) !== lessonId; });
+          if (days[d].lessons.length < beforeLen) removed = true;
+          break;
+        }
+      }
+      if (!removed) return { ok: false, message: 'Không tìm thấy tiết học cần xóa.' };
+      sheet.getRange(i + 1, 11, 1, 1).setValues([[JSON.stringify(days)]]);
+      sheet.getRange(i + 1, 14, 1, 1).setValues([[new Date().toISOString()]]);
+      return { ok: true, message: 'Đã xóa tiết học khỏi kế hoạch tuần.' };
+    }
+  }
+  return { ok: false, message: 'Không tìm thấy kế hoạch học tập tuần.' };
+}
+
+/**
+ * [CHỈ OWNER] Xóa 1 học sinh khỏi lớp (kèm điểm số riêng của bé).
+ */
+function deleteStudent(token, studentIdInput) {
+  var session = requireOwnerSession_(token);
+  var sid = String(studentIdInput || '').trim().toLowerCase();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var delStu = deleteClassRows_(SHEETS.STUDENTS, 0, session.classId, {
+      predicate: function(row) { return String(row[1] || '').trim().toLowerCase() === sid; }
+    });
+    if (delStu === 0) return { ok: false, message: 'Không tìm thấy học sinh cần xóa.' };
+    deleteClassRows_(SHEETS.GRADES, 1, session.classId, {
+      predicate: function(row) { return String(row[2] || '').trim().toLowerCase() === sid; }
+    });
+    return { ok: true, message: 'Đã xóa học sinh và bảng điểm của bé khỏi lớp ' + session.classId + '.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * [CHỈ OWNER] Tạo tài khoản quản trị mới (Owner hoặc Giáo viên quản trị).
+ */
+function createAdminAccount(token, payload) {
+  var session = requireOwnerSession_(token);
+  var username = String((payload && payload.username) || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  var displayName = String((payload && payload.displayName) || '').trim();
+  var rawRole = String((payload && payload.adminRole) || '').trim().toUpperCase();
+  var adminRole = rawRole === 'OWNER' ? 'OWNER' : rawRole === 'TEACHER' ? 'TEACHER' : 'TEACHER_ADMIN';
+  var rawPass = String((payload && payload.tempPassword) || '').trim();
+
+  if (!/^[a-z0-9][a-z0-9._\-\s]{1,34}[a-z0-9]$/.test(username)) {
+    return { ok: false, message: 'Tên đăng nhập dài 3–36 ký tự, chỉ gồm chữ thường không dấu, số, khoảng trắng và dấu chấm/gạch.' };
+  }
+  if (!displayName) return { ok: false, message: 'Vui lòng nhập tên hiển thị.' };
+  if (rawPass && rawPass.length < 6) return { ok: false, message: 'Mật khẩu khởi tạo cần ít nhất 6 ký tự.' };
+
+  var sheet = getSheetOrThrow_(SHEETS.TEACHERS);
+  var rows = sheet.getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    var existingU = String(rows[i][1] || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (String(rows[i][0]).toUpperCase() === session.classId && (existingU === username || existingU.replace(/\s+/g, '') === username.replace(/\s+/g, ''))) {
+      return { ok: false, message: 'Tên đăng nhập "' + username + '" đã tồn tại trong lớp.' };
+    }
+  }
+
+  var oneTimePassword = rawPass || generateTempTeacherPassword_();
+  var salt = generateSalt_();
+  var hash = hashPassword_(oneTimePassword, salt);
+  var nowIso = new Date().toISOString();
+  sheet.appendRow([session.classId, username, displayName, hash, salt, false, 0, '', nowIso, adminRole]);
+
+  var roleLabel = adminRole === 'OWNER' ? 'Owner' : adminRole === 'TEACHER' ? 'Giáo viên' : 'admin';
+  return {
+    ok: true,
+    oneTimePassword: oneTimePassword,
+    message: 'Đã tạo tài khoản ' + roleLabel + ' "' + displayName + '".'
+  };
+}
+
+/**
+ * [CHỈ OWNER] Phân quyền lại tài khoản quản trị giữa OWNER, TEACHER_ADMIN (admin) và TEACHER (Giáo viên).
+ */
+function updateAdminRole(token, payload) {
+  var session = requireOwnerSession_(token);
+  var targetUsername = String((payload && payload.username) || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  var rawNext = String((payload && payload.adminRole) || '').trim().toUpperCase();
+  var nextRole = rawNext === 'OWNER' ? 'OWNER' : rawNext === 'TEACHER' ? 'TEACHER' : 'TEACHER_ADMIN';
+
+  var sheet = getSheetOrThrow_(SHEETS.TEACHERS);
+  var rows = sheet.getDataRange().getValues();
+  var ownerCount = 0;
+  var targetIdx = -1;
+  var currentRole = 'OWNER';
+
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).toUpperCase() !== session.classId) continue;
+    var rawCellRole = String(rows[i][9] || '').trim().toUpperCase();
+    var role = rawCellRole === 'TEACHER_ADMIN' ? 'TEACHER_ADMIN' : rawCellRole === 'TEACHER' ? 'TEACHER' : 'OWNER';
+    if (role === 'OWNER') ownerCount++;
+    if (String(rows[i][1]).trim().replace(/\s+/g, ' ').toLowerCase() === targetUsername) {
+      targetIdx = i;
+      currentRole = role;
+    }
+  }
+  if (targetIdx < 0) return { ok: false, message: 'Không tìm thấy tài khoản quản trị.' };
+  if (currentRole === 'OWNER' && nextRole !== 'OWNER' && ownerCount <= 1) {
+    return { ok: false, message: 'Lớp phải có ít nhất 1 tài khoản Owner.' };
+  }
+  sheet.getRange(targetIdx + 1, 10, 1, 1).setValues([[nextRole]]);
+  sheet.getRange(targetIdx + 1, 9, 1, 1).setValues([[new Date().toISOString()]]);
+  return { ok: true, message: 'Đã cập nhật phân quyền tài khoản thành ' + nextRole + '.' };
+}
+
+/**
+ * [CHỈ OWNER] Xóa tài khoản quản trị không còn sử dụng.
+ */
+function deleteAdminAccount(token, usernameInput) {
+  var session = requireOwnerSession_(token);
+  var targetUsername = String(usernameInput || '').trim().toLowerCase();
+  if (targetUsername === session.username) {
+    return { ok: false, message: 'Không thể tự xóa tài khoản Owner đang đăng nhập.' };
+  }
+  var sheet = getSheetOrThrow_(SHEETS.TEACHERS);
+  var rows = sheet.getDataRange().getValues();
+  var ownerCount = 0;
+  var targetIdx = -1;
+  var targetRole = 'TEACHER_ADMIN';
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).toUpperCase() !== session.classId) continue;
+    var role = String(rows[i][9] || '').trim().toUpperCase() === 'TEACHER_ADMIN' ? 'TEACHER_ADMIN' : 'OWNER';
+    if (role === 'OWNER') ownerCount++;
+    if (String(rows[i][1]).toLowerCase() === targetUsername) {
+      targetIdx = i;
+      targetRole = role;
+    }
+  }
+  if (targetIdx < 0) return { ok: false, message: 'Không tìm thấy tài khoản quản trị cần xóa.' };
+  if (targetRole === 'OWNER' && ownerCount <= 1) {
+    return { ok: false, message: 'Không thể xóa tài khoản Owner duy nhất của lớp.' };
+  }
+  sheet.deleteRow(targetIdx + 1);
+  return { ok: true, message: 'Đã xóa tài khoản quản trị "' + targetUsername + '".' };
+}
+
+/**
+ * [CHỈ OWNER] Xóa & làm mới từng phần dữ liệu của lớp trên Google Sheets (giữ nguyên tài khoản giáo viên).
  */
 function resetClassSection(token, section) {
-  var session = requireSession_(token, 'TEACHER');
+  var session = requireOwnerSession_(token);
   var classId = session.classId;
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -1910,6 +2274,18 @@ function resetClassSection(token, section) {
       deleted = deleteClassRows_(SHEETS.TASKS, 1, classId);
       return { ok: true, section: section, deletedCount: deleted, message: 'Đã xóa sạch ' + deleted + ' nhiệm vụ tuần của lớp ' + classId + '.' };
     }
+    if (section === 'deadlines') {
+      var delTasks = deleteClassRows_(SHEETS.TASKS, 1, classId);
+      var delDeadlineActs = deleteClassRows_(SHEETS.ACTIVITIES, 1, classId, {
+        predicate: function(row) {
+          var isDl = row[8] === true || String(row[8] || '').toUpperCase() === 'TRUE';
+          var cat = String(row[5] || '').trim().toLowerCase();
+          return isDl || cat === 'kiem_tra';
+        }
+      });
+      deleted = delTasks + delDeadlineActs;
+      return { ok: true, section: section, deletedCount: deleted, message: 'Đã xóa sạch ' + deleted + ' mục ghi chú deadline sắp tới của lớp ' + classId + '.' };
+    }
     if (section === 'calendarDocs') {
       deleted = deleteClassRows_(SHEETS.CALENDAR_DOCS, 1, classId, { driveFileColIndex: 8 });
       return { ok: true, section: section, deletedCount: deleted, message: 'Đã xóa sạch ' + deleted + ' tài liệu lịch PDF/Ảnh của lớp ' + classId + '.' };
@@ -1925,6 +2301,7 @@ function resetClassSection(token, section) {
       var delSelectedComments = deleteClassRows_(SHEETS.COMMENTS, 1, classId, {
         predicate: function(row) { return String(row[2] || '').toUpperCase() === 'SELECTED'; }
       });
+      deleteClassRows_(SHEETS.NOTIFICATIONS, 1, classId);
       return {
         ok: true,
         section: section,
@@ -1939,20 +2316,28 @@ function resetClassSection(token, section) {
 }
 
 /**
- * Giáo viên Reset nội dung (giữ danh sách học sinh) hoặc Xóa tổng toàn bộ dữ liệu cũ của lớp.
+ * [CHỈ OWNER] Reset nội dung (giữ danh sách học sinh) hoặc Xóa tổng toàn bộ dữ liệu cũ của lớp.
+ * Bắt buộc xác thực bằng mật khẩu đăng nhập tài khoản Owner.
  */
 function resetAllClassData(token, payload) {
-  var session = requireSession_(token, 'TEACHER');
+  var session = requireOwnerSession_(token);
   var classId = session.classId;
   var mode = (payload && payload.mode === 'all') ? 'all' : 'content_only';
-  var phrase = normalizeText_((payload && payload.confirmPhrase) || '').toUpperCase();
-  var expected = mode === 'all' ? 'XOA TOAN BO' : 'XAC NHAN';
-  if (phrase !== expected) {
+  var rawPassword = String((payload && payload.password) || '');
+
+  var tSheet = getSheetOrThrow_(SHEETS.TEACHERS);
+  var tRows = tSheet.getDataRange().getValues();
+  var verified = false;
+  for (var ti = 1; ti < tRows.length; ti++) {
+    if (String(tRows[ti][0]).toUpperCase() === classId && String(tRows[ti][1]).toLowerCase() === session.username) {
+      verified = !!rawPassword && verifyPassword_(rawPassword, String(tRows[ti][4] || ''), String(tRows[ti][3] || ''));
+      break;
+    }
+  }
+  if (!verified) {
     return {
       ok: false,
-      message: mode === 'all'
-        ? 'Vui lòng nhập chính xác "XOA TOAN BO" để xác nhận xóa toàn bộ dữ liệu cũ.'
-        : 'Vui lòng nhập chính xác "XAC NHAN" để reset toàn bộ nội dung học tập.'
+      message: 'Mật khẩu xác nhận chưa chính xác. Vui lòng nhập đúng mật khẩu đăng nhập tài khoản Owner của cô.'
     };
   }
 
@@ -1970,6 +2355,7 @@ function resetAllClassData(token, payload) {
       students: 0,
       totalDeleted: 0
     };
+    deleteClassRows_(SHEETS.NOTIFICATIONS, 1, classId);
 
     if (mode === 'all') {
       summary.students = deleteClassRows_(SHEETS.STUDENTS, 0, classId);
@@ -1997,6 +2383,295 @@ function resetAllClassData(token, payload) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * [CHỈ OWNER] Tạo thêm lớp học mới và cấp đầy đủ quyền Owner cho giáo viên hiện tại.
+ */
+function createClass(token, payload) {
+  var session = requireOwnerSession_(token);
+  var rawId = String((payload && payload.classId) || '').trim().toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9._-]{1,19}$/.test(rawId)) {
+    return {
+      ok: false,
+      message: 'Mã lớp dài 2–20 ký tự, chỉ gồm chữ cái không dấu, số và dấu gạch/chấm (ví dụ: 5I4, 4A1).'
+    };
+  }
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var tSheet = getSheetOrThrow_(SHEETS.TEACHERS);
+  var tRows = tSheet.getDataRange().getValues();
+  var currentOwnerRow = null;
+  for (var i = 1; i < tRows.length; i++) {
+    if (String(tRows[i][0]).toUpperCase() === rawId) {
+      return { ok: false, message: 'Lớp "' + rawId + '" đã tồn tại trên hệ thống.' };
+    }
+    if (String(tRows[i][0]).toUpperCase() === session.classId && String(tRows[i][1]).toLowerCase() === session.username) {
+      currentOwnerRow = tRows[i];
+    }
+  }
+  if (!currentOwnerRow) {
+    return { ok: false, message: 'Không tìm thấy tài khoản giáo viên hiện tại.' };
+  }
+
+  var nowIso = new Date().toISOString();
+  var cleanName = String((payload && payload.className) || '').trim() || ('Lớp ' + rawId);
+  var reqStart = String((payload && payload.schoolYearStart) || '').trim();
+  var resolvedStart = /^\d{4}-\d{2}-\d{2}$/.test(reqStart) ? reqStart : getSchoolYearStart_(session.classId);
+
+  var clsSheet = ss.getSheetByName(SHEETS.CLASSES);
+  if (!clsSheet) {
+    clsSheet = ss.insertSheet(SHEETS.CLASSES);
+    clsSheet.getRange(1, 1, 1, 4).setValues([['ClassId', 'ClassName', 'CreatedAt', 'CreatedBy']]);
+  }
+  clsSheet.appendRow([rawId, cleanName, nowIso, session.username]);
+
+  var setSheet = ss.getSheetByName(SHEETS.SETTINGS);
+  if (!setSheet) {
+    setSheet = ss.insertSheet(SHEETS.SETTINGS);
+    setSheet.getRange(1, 1, 1, 3).setValues([['ClassId', 'SchoolYearStart', 'UpdatedAt']]);
+  }
+  setSheet.appendRow([rawId, resolvedStart, nowIso]);
+
+  tSheet.appendRow([
+    rawId,
+    String(currentOwnerRow[1]).toLowerCase(),
+    String(currentOwnerRow[2]),
+    String(currentOwnerRow[3]),
+    String(currentOwnerRow[4]),
+    false,
+    0,
+    '',
+    nowIso,
+    'OWNER'
+  ]);
+
+  if (!payload || payload.switchToNewClass !== false) {
+    session.classId = rawId;
+    session.adminRole = 'OWNER';
+    saveSession_(token, session);
+  }
+
+  return {
+    ok: true,
+    classInfo: {
+      classId: rawId,
+      className: cleanName,
+      schoolYearStart: resolvedStart,
+      adminRole: 'OWNER',
+      studentCount: 0,
+      gradeCount: 0,
+      studyPlanCount: 0,
+      createdAt: nowIso
+    },
+    message: 'Đã tạo thành công ' + cleanName + ' (' + rawId + ') với đầy đủ quyền quản trị Owner!'
+  };
+}
+
+/**
+ * Chuyển lớp đang quản lý cho giáo viên (kiểm tra chặt quyền sở hữu lớp).
+ */
+function switchTeacherClass(token, targetClassIdInput) {
+  var session = requireSession_(token, 'TEACHER');
+  var targetClassId = String(targetClassIdInput || '').trim().toUpperCase();
+  var tSheet = getSheetOrThrow_(SHEETS.TEACHERS);
+  var tRows = tSheet.getDataRange().getValues();
+  for (var i = 1; i < tRows.length; i++) {
+    if (String(tRows[i][0]).toUpperCase() === targetClassId && String(tRows[i][1]).toLowerCase() === session.username) {
+      var role = String(tRows[i][9] || '').trim().toUpperCase() === 'TEACHER_ADMIN' ? 'TEACHER_ADMIN' : 'OWNER';
+      session.classId = targetClassId;
+      session.adminRole = role;
+      saveSession_(token, session);
+      return { ok: true, classId: targetClassId, adminRole: role, message: 'Đã chuyển sang quản lý lớp ' + targetClassId + '.' };
+    }
+  }
+  return { ok: false, message: 'Tài khoản chưa được cấp quyền truy cập lớp ' + targetClassId + '.' };
+}
+
+/**
+ * Giáo viên thêm thủ công 1 học sinh vào lớp hiện tại.
+ */
+function addStudent(token, payload) {
+  var session = requireSession_(token, 'TEACHER');
+  var fullName = String((payload && payload.fullName) || '').trim();
+  if (fullName.length < 2) {
+    return { ok: false, message: 'Vui lòng nhập họ tên đầy đủ của học sinh.' };
+  }
+  var customPin = String((payload && payload.customPin) || '').trim();
+  var pin = '';
+  if (customPin) {
+    var check = validatePin_(customPin);
+    if (!check.ok) return { ok: false, message: check.message };
+    pin = customPin;
+  } else {
+    pin = generateStrongPin_();
+  }
+
+  var studentSheet = getSheetOrThrow_(SHEETS.STUDENTS);
+  var rows = studentSheet.getDataRange().getValues();
+  var existing = {};
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).toUpperCase() === session.classId) {
+      existing[String(rows[i][1]).toLowerCase()] = true;
+    }
+  }
+
+  var sid = String((payload && payload.studentId) || '').trim().toLowerCase();
+  if (!sid) {
+    var base = normalizeText_(fullName.replace(/\([^)]*\)/g, '')).replace(/[^a-z0-9]+/g, '').slice(0, 18) || 'hocsinh';
+    var suffix = session.classId.toLowerCase();
+    sid = base + '.' + suffix;
+    var counter = 2;
+    while (existing[sid]) {
+      sid = base + counter + '.' + suffix;
+      counter++;
+    }
+  } else if (existing[sid]) {
+    return { ok: false, message: 'Mã học sinh "' + sid + '" đã tồn tại trong lớp ' + session.classId + '.' };
+  }
+
+  var parsed = parseStudentName_(fullName);
+  var salt = generateSalt_();
+  var hash = hashPassword_(pin, salt);
+  studentSheet.appendRow([
+    session.classId,
+    sid,
+    fullName,
+    parsed.nickname,
+    parsed.normalizedFull,
+    parsed.normalizedNoNick,
+    parsed.normalizedNick,
+    hash,
+    salt,
+    0,
+    '',
+    new Date().toISOString()
+  ]);
+
+  return {
+    ok: true,
+    studentId: sid,
+    fullName: fullName,
+    oneTimePin: pin,
+    message: 'Đã thêm học sinh "' + fullName + '" (' + sid + ') vào lớp ' + session.classId + '!'
+  };
+}
+
+function getClassMetaMap_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEETS.CLASSES);
+  var map = {};
+  if (!sheet) return map;
+  var rows = sheet.getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    var cid = String(rows[i][0] || '').trim().toUpperCase();
+    if (!cid) continue;
+    map[cid] = {
+      className: String(rows[i][1] || ('Lớp ' + cid)),
+      createdAt: String(rows[i][2] || '')
+    };
+  }
+  return map;
+}
+
+function countClassRows_(sheetName, classColIndex, classId) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return 0;
+  var rows = sheet.getDataRange().getValues();
+  var target = String(classId || '').trim().toUpperCase();
+  var count = 0;
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][classColIndex] || '').trim().toUpperCase() === target) count++;
+  }
+  return count;
+}
+
+function getNotificationsForStudent_(classId, studentId) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEETS.NOTIFICATIONS);
+  if (!sheet) return [];
+  var rows = sheet.getDataRange().getValues();
+  var list = [];
+  for (var i = 1; i < rows.length; i++) {
+    var r = rows[i];
+    if (String(r[1] || '').toUpperCase() !== classId) continue;
+    if (String(r[2] || '').toLowerCase() !== studentId) continue;
+    var readAt = String(r[8] || '');
+    list.push({
+      id: String(r[0] || ''),
+      classId: classId,
+      studentId: studentId,
+      category: String(r[3] || 'comment'),
+      title: String(r[4] || ''),
+      body: String(r[5] || ''),
+      targetTab: String(r[6] || 'home'),
+      createdAt: String(r[7] || ''),
+      readAt: readAt,
+      isRead: !!readAt
+    });
+  }
+  list.sort(function(a, b) { return b.createdAt.localeCompare(a.createdAt); });
+  return list;
+}
+
+function pushNotificationsForClass_(classId, targetStudentIds, payload) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEETS.NOTIFICATIONS);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEETS.NOTIFICATIONS);
+    sheet.getRange(1, 1, 1, 9).setValues([['NotificationId', 'ClassId', 'StudentId', 'Category', 'Title', 'Body', 'TargetTab', 'CreatedAt', 'ReadAt']]);
+  }
+  var studentSheet = ss.getSheetByName(SHEETS.STUDENTS);
+  if (!studentSheet) return;
+  var sRows = studentSheet.getDataRange().getValues();
+  var classSids = [];
+  var validMap = {};
+  for (var i = 1; i < sRows.length; i++) {
+    if (String(sRows[i][0] || '').toUpperCase() === classId) {
+      var sid = String(sRows[i][1] || '').toLowerCase();
+      if (sid) {
+        classSids.push(sid);
+        validMap[sid] = true;
+      }
+    }
+  }
+  var recipients = targetStudentIds === 'ALL'
+    ? classSids
+    : (Array.isArray(targetStudentIds) ? targetStudentIds.filter(function(id) { return !!validMap[String(id).toLowerCase()]; }) : []);
+  if (recipients.length === 0) return;
+  var nowIso = new Date().toISOString();
+  var rows = recipients.map(function(sid) {
+    return [
+      'NTF_' + Utilities.getUuid().slice(0, 8),
+      classId,
+      String(sid).toLowerCase(),
+      String((payload && payload.category) || 'comment'),
+      String((payload && payload.title) || 'Cập nhật mới'),
+      String((payload && payload.body) || ''),
+      String((payload && payload.targetTab) || 'home'),
+      nowIso,
+      ''
+    ];
+  });
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, 9).setValues(rows);
+}
+
+function requireOwnerSession_(token) {
+  var session = requireSession_(token, 'TEACHER');
+  var sheet = getSheetOrThrow_(SHEETS.TEACHERS);
+  var rows = sheet.getDataRange().getValues();
+  var liveRole = session.adminRole || 'OWNER';
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).toUpperCase() === session.classId && String(rows[i][1]).toLowerCase() === session.username) {
+      liveRole = String(rows[i][9] || '').trim().toUpperCase() === 'TEACHER_ADMIN' ? 'TEACHER_ADMIN' : 'OWNER';
+      break;
+    }
+  }
+  if (liveRole !== 'OWNER') {
+    throw new Error('Chỉ tài khoản Owner (Chủ sở hữu) mới có quyền thực hiện thao tác này.');
+  }
+  return session;
 }
 
 function deleteClassRows_(sheetName, classColIndex, classId, options) {
@@ -2046,6 +2721,45 @@ function requireSession_(token, requiredRole, allowMustChangePassword) {
   var session = JSON.parse(raw);
   if (requiredRole && session.role !== requiredRole) {
     throw new Error('Bạn không có quyền truy cập chức năng này.');
+  }
+  if (session.role === 'TEACHER') {
+    var tSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.TEACHERS);
+    var teacherExists = false;
+    if (tSheet) {
+      var tRows = tSheet.getDataRange().getValues();
+      for (var ti = 1; ti < tRows.length; ti++) {
+        if (
+          String(tRows[ti][0]).toUpperCase() === session.classId &&
+          String(tRows[ti][1]).toLowerCase() === session.username
+        ) {
+          teacherExists = true;
+          break;
+        }
+      }
+    }
+    if (!teacherExists) {
+      CacheService.getScriptCache().remove('sess_' + String(token));
+      throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại nhé.');
+    }
+  } else if (session.role === 'PARENT') {
+    var sSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.STUDENTS);
+    var studentExists = false;
+    if (sSheet) {
+      var sRows = sSheet.getDataRange().getValues();
+      for (var si = 1; si < sRows.length; si++) {
+        if (
+          String(sRows[si][0]).toUpperCase() === session.classId &&
+          String(sRows[si][1]).toLowerCase() === session.studentId
+        ) {
+          studentExists = true;
+          break;
+        }
+      }
+    }
+    if (!studentExists) {
+      CacheService.getScriptCache().remove('sess_' + String(token));
+      throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại nhé.');
+    }
   }
   if (session.role === 'TEACHER' && session.mustChangePassword && !allowMustChangePassword) {
     throw new Error('Cô cần đổi mật khẩu lần đầu trước khi sử dụng các chức năng khác.');
