@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sổ liên lạc</title>
+<meta name="description" content="Sổ liên lạc điện tử của lớp: điểm, nhận xét, kế hoạch tuần, lịch và ảnh.">
+<meta name="theme-color" content="#d6246e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sổ liên lạc">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  html,body{margin:0;height:100%;background:#fdf0f5;overflow:hidden}
+  body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);box-sizing:border-box}
+  #app{border:0;width:100%;height:100%;display:block;background:#fdf0f5}
+  #splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    background:#fdf0f5;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#a5174f;transition:opacity .3s}
+  #splash img{width:96px;height:96px;border-radius:22px;box-shadow:0 10px 30px -14px rgba(160,30,90,.6)}
+  #splash .t{font-weight:700;font-size:20px}
+  #splash .s{font-size:14px;color:#7d5568}
+  #splash a{color:#d6246e;font-size:14px;display:none}
+  #splash.hide{opacity:0;pointer-events:none}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#d6246e;margin:0 3px;animation:b 1s infinite alternate}
+  .dot:nth-child(2){animation-delay:.2s}.dot:nth-child(3){animation-delay:.4s}
+  @keyframes b{from{opacity:.25}to{opacity:1}}
+</style>
+</head>
+<body>
+<div id="splash">
+  <img src="icons/icon-192.png" alt="">
+  <div class="t">Sổ liên lạc</div>
+  <div class="s" id="msg"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+  <a id="direct" target="_blank" rel="noopener">Mở trực tiếp nếu trang không hiện</a>
+</div>
+<iframe id="app" title="Sổ liên lạc" allow="clipboard-read; clipboard-write; fullscreen; camera; geolocation"></iframe>
+<script>
+  // Địa chỉ ứng dụng Google Apps Script (bản triển khai chính của cô).
+  var APP_URL = 'https://script.google.com/macros/s/AKfycbxGKmHYUjLnPRzVqeiMEMDmaHH2npMc0z7tdMvEeitpfG-XFutOCT92rrj89ELf1AOEgw/exec';
+  var frame = document.getElementById('app'), splash = document.getElementById('splash');
+  var direct = document.getElementById('direct'), msg = document.getElementById('msg');
+  direct.href = APP_URL;
+  function start(){
+    if (!navigator.onLine) {
+      msg.textContent = 'Điện thoại đang không có mạng. Hãy bật Wi-Fi hoặc 4G rồi mở lại.';
+      return;
+    }
+    frame.src = APP_URL + location.search;
+  }
+  frame.addEventListener('load', function(){ if (frame.src) splash.classList.add('hide'); });
+  setTimeout(function(){ direct.style.display = 'block'; }, 12000);
+  window.addEventListener('online', function(){ if (!frame.src) start(); });
+  start();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
+</script>
+</body>
+</html>
